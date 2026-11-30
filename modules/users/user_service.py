@@ -19,8 +19,8 @@ from modules.users.user_constants import ADMIN_ROLE
 from core.security import hash_password
 from core.config import settings
 from core.logger import logger
-from core.redis_client import cache_delete
 from services.qr_service import generate_qr_token
+from modules.carnet.carnet_service import invalidate_carnet_cache
 
 
 def _centro_cols(alias: str) -> str:
@@ -44,10 +44,18 @@ def _centro_cols(alias: str) -> str:
 
 
 async def _invalidate_user_caches(user_id: int | None = None) -> None:
-    keys = ["reports:*"]
-    if user_id is not None:
-        keys.append(f"carnets:user:{user_id}")
-    await cache_delete(*keys)
+    await invalidate_carnet_cache(user_id)
+
+
+async def _insert_initial_carnet(db: AsyncSession, user_id: int) -> None:
+    """Crear el carnet dentro de la transacción del alta, sin commit propio."""
+    issue = date.today()
+    await db.execute(
+        text("INSERT INTO carnets (user_id, qr_code, issue_date, expiration_date) "
+             "VALUES (:u, :q, :i, :e);"),
+        {"u": user_id, "q": generate_qr_token(str(uuid_lib.uuid4())),
+         "i": issue, "e": issue + timedelta(days=settings.CARNET_DURATION_DAYS)},
+    )
 
 # ============================
 # SERVICIO DE USUARIOS
@@ -360,30 +368,9 @@ class UserService:
                     "role_id": user_data.role_id,
                 },
             )
-            await self.db.commit(); await _invalidate_user_caches()
             created = dict(result.mappings().first())
-            # RF-06: si el rol es Aprendiz, generar carnet automáticamente
-            try:
-                role_res = await self.db.execute(
-                    text("SELECT name FROM roles WHERE id = :rid;"),
-                    {"rid": user_data.role_id},
-                )
-                role_row = role_res.mappings().first()
-                if role_row and role_row["name"] == "Aprendiz":
-                    issue = date.today()
-                    exp = issue + timedelta(days=settings.CARNET_DURATION_DAYS)
-                    await self.db.execute(
-                        text(
-                            "INSERT INTO carnets (user_id, qr_code, issue_date, expiration_date) "
-                            "VALUES (:u, :q, :i, :e);"
-                        ),
-                        {"u": created["id"], "q": generate_qr_token(str(uuid_lib.uuid4())), "i": issue, "e": exp},
-                    )
-                    await self.db.commit(); await _invalidate_user_caches()
-            except Exception:
-                await self.db.rollback()
-                logger.warning("No se pudo auto-generar carnet de Aprendiz (¿tabla sin migrar?).")
-            return created
+            await _insert_initial_carnet(self.db, created["id"])
+            await self.db.commit()
         except Exception:
             await self.db.rollback()
             logger.exception("Error al guardar usuario.")
@@ -391,6 +378,8 @@ class UserService:
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                 detail="Error al crear el usuario.",
             )
+        await _invalidate_user_caches(created["id"])
+        return created
 
     # ============================
     # ACTUALIZACIÓN Y PERMISOS
@@ -836,24 +825,29 @@ class UserService:
                 except ValueError as e:
                     raise ValueError(str(e))
 
-                await self.db.execute(
-                    text("""
-                        INSERT INTO users (name, last_name, document_type, document, email,
-                                   blood_type, password_hash, user_status, role_id, registration_date)
-                        VALUES (:name, :last_name, :document_type, :document, :email,
-                            :blood_type, :password_hash, 'ACTIVE', :role_id, NOW());
-                    """),
-                    {
-                        "name": nombres,
-                        "last_name": apellidos,
-                        "document_type": val("tipo_documento") or "CC",
-                        "document": documento,
-                        "email": correo,
-                        "blood_type": sangre,
-                        "password_hash": hash_password(password),
-                        "role_id": role_id,
-                    },
-                )
+                # Cada fila guarda usuario y carnet juntos. Un fallo no deja
+                # una cuenta sin carnet ni aborta las otras filas del archivo.
+                async with self.db.begin_nested():
+                    created = await self.db.execute(
+                        text("""
+                            INSERT INTO users (name, last_name, document_type, document, email,
+                                       blood_type, password_hash, user_status, role_id, registration_date)
+                            VALUES (:name, :last_name, :document_type, :document, :email,
+                                :blood_type, :password_hash, 'ACTIVE', :role_id, NOW())
+                            RETURNING id;
+                        """),
+                        {
+                            "name": nombres,
+                            "last_name": apellidos,
+                            "document_type": val("tipo_documento") or "CC",
+                            "document": documento,
+                            "email": correo,
+                            "blood_type": sangre,
+                            "password_hash": hash_password(password),
+                            "role_id": role_id,
+                        },
+                    )
+                    await _insert_initial_carnet(self.db, created.mappings().first()["id"])
                 insertados += 1
                 detalle.append({"fila": n, "estado": "insertado", "documento": documento,
                                 "ficha": ficha_raw or None, "ficha_id": ficha_id})

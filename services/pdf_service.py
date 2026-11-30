@@ -113,6 +113,9 @@ def generar_carnet_pdf(user: dict, carnet: dict, qr_token: str) -> BytesIO:
         f"{_txt(user.get('tipo_documento'))} {_txt(user.get('numero_documento'))}",
         f"Sangre: {_txt(user.get('tipo_sangre'))}",
         f"Vigente hasta: {_fmt_fecha(carnet.get('fecha_vencimiento'))}",
+        f"Regional: {_txt(carnet.get('regional'))}",
+        f"Programa: {_txt(carnet.get('programa_nombre'))}",
+        f"Ficha: {_txt(carnet.get('ficha_numero'))}",
     ]
     for fila in filas:
         c.setFillColor(MUTED)

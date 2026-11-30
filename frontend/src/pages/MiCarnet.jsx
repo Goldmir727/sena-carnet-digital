@@ -376,6 +376,7 @@ export default function MiCarnet() {
               <DetailRow icon={MapPin} label="Regional" value={carnetData.regional} />
               <DetailRow icon={MapPin} label="Ciudad" value={carnetData.ciudad} />
               <DetailRow icon={GraduationCap} label="Programa" value={carnetData.programa_nombre} />
+              <DetailRow icon={GraduationCap} label="Número de ficha" value={carnetData.ficha_numero} />
               <DetailRow icon={ShieldCheck} label="Rol" value={carnetData.rol_nombre || authUser?.role_name} />
             </div>
           </Card>

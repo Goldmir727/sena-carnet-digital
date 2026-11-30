@@ -1,6 +1,7 @@
 from fastapi import HTTPException, status
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
+from modules.carnet.carnet_service import invalidate_carnet_cache
 
 
 class ProgramaService:
@@ -31,6 +32,7 @@ class ProgramaService:
             data.model_dump(),
         )
         await self.db.commit()
+        await invalidate_carnet_cache()
         return dict(result.mappings().first())
 
     async def update(self, programa_id: int, data: dict) -> dict:
@@ -62,4 +64,5 @@ class ProgramaService:
             params,
         )
         await self.db.commit()
+        await invalidate_carnet_cache()
         return dict(result.mappings().first())

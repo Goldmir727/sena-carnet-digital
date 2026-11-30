@@ -340,6 +340,9 @@ export default function CarnetPreview({ carnet, user, qrUrl }) {
           >
             {data.programa_nombre || 'Programa de formación no disponible'}
           </ClampedText>
+          <OneLineText top={CARNET_LAYOUT.ficha.y} size={CARNET_LAYOUT.ficha.size} color={CARNET_COLORS.muted}>
+            {data.ficha_numero ? `Ficha: ${data.ficha_numero}` : 'Ficha no asignada'}
+          </OneLineText>
 
           <div
             style={{

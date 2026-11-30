@@ -351,6 +351,16 @@ export async function downloadCarnetPdf(carnet) {
     );
   });
 
+  // Ficha vigente, igual que en la vista previa.
+  doc.setTextColor(...hexToRgb(CARNET_COLORS.muted));
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(L.ficha.size);
+  doc.text(
+    fitOneLine(doc, data.ficha_numero ? `Ficha: ${data.ficha_numero}` : 'Ficha no asignada', L.contentW, 'helvetica', 'normal', L.ficha.size),
+    L.contentX,
+    baseline(L.ficha.y, L.ficha.size),
+  );
+
   // Franja inferior gris con la regional del centro de formación.
   doc.setFillColor(...hexToRgb(CARNET_COLORS.bottomBand));
   doc.rect(0, L.bottomBand.y, W, L.bottomBand.h, 'F');

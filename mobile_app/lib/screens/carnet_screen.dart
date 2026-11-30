@@ -20,7 +20,7 @@ class CarnetScreen extends StatefulWidget {
 }
 
 class _CarnetScreenState extends State<CarnetScreen>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   bool _showBack = false;
   bool _targetBack = false;
   final QrService _qrService = QrService();
@@ -33,11 +33,13 @@ class _CarnetScreenState extends State<CarnetScreen>
   bool _carnetLoadFailed = false;
   bool _showQrLoader = false;
   String? _qrError;
+  bool _loadingCarnet = false;
   late final AnimationController _flipController;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _flipController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 850),
@@ -46,6 +48,8 @@ class _CarnetScreenState extends State<CarnetScreen>
   }
 
   Future<void> _loadCarnetData() async {
+    if (_loadingCarnet || !mounted) return;
+    _loadingCarnet = true;
     setState(() {
       _qrLoading = true;
       _detailsLoading = true;
@@ -102,6 +106,15 @@ class _CarnetScreenState extends State<CarnetScreen>
         _showQrLoader = false;
         _carnetLoadFailed = true;
       });
+    } finally {
+      _loadingCarnet = false;
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _loadCarnetData();
     }
   }
 
@@ -114,6 +127,7 @@ class _CarnetScreenState extends State<CarnetScreen>
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _flipController.dispose();
     super.dispose();
   }
@@ -138,7 +152,7 @@ class _CarnetScreenState extends State<CarnetScreen>
       return _CarnetEmptyState(
         icon: Icons.badge_outlined,
         title: 'No tienes un carnet asignado',
-        message: 'Aunque tengas una matrícula activa, coordinación debe emitir tu carnet para que aparezca aquí.',
+        message: 'No se encontró el carnet. Actualiza o solicita a coordinación revisar la emisión de tu cuenta.',
         actionLabel: 'Actualizar',
         onAction: _loadCarnetData,
       );
@@ -157,270 +171,276 @@ class _CarnetScreenState extends State<CarnetScreen>
     return SenaLoadingOverlay(
       visible: _showQrLoader,
       message: 'Generando QR seguro',
-      child: SingleChildScrollView(
-        physics: const BouncingScrollPhysics(),
-        padding: const EdgeInsets.all(20.0),
-        child: Center(
-          child: GestureDetector(
-            onTap: () {
-              _targetBack = !_targetBack;
-              if (_targetBack) {
-                _flipController.forward();
-              } else {
-                _flipController.reverse();
-              }
-            },
-            child: AnimatedBuilder(
-              animation: _flipController,
-              builder: (context, child) {
-                final transform = Matrix4.identity()
-                  ..setEntry(3, 2, 0.0015)
-                  ..rotateY(_flipController.value * 3.141592653589793);
-                return Transform(
-                  alignment: Alignment.center,
-                  transform: transform,
-                  child: child,
-                );
+      child: RefreshIndicator(
+        onRefresh: _loadCarnetData,
+        child: SingleChildScrollView(
+          physics: const AlwaysScrollableScrollPhysics(
+            parent: BouncingScrollPhysics(),
+          ),
+          padding: const EdgeInsets.all(20.0),
+          child: Center(
+            child: GestureDetector(
+              onTap: () {
+                _targetBack = !_targetBack;
+                if (_targetBack) {
+                  _flipController.forward();
+                } else {
+                  _flipController.reverse();
+                }
               },
-              child: Container(
-                width: double.infinity,
-                height: 570,
-                constraints: const BoxConstraints(maxWidth: 400),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(20),
-                  boxShadow: [
-                    BoxShadow(
-                      color: const Color(0xFF17212B).withValues(alpha: 0.12),
-                      blurRadius: 15,
-                      offset: const Offset(0, 8),
-                    ),
-                  ],
-                ),
-                child: _showBack
-                    ? Transform(
-                        alignment: Alignment.center,
-                        transform: Matrix4.identity()
-                          ..rotateY(3.141592653589793),
-                        child: _buildBack(fullName: fullName),
-                      )
-                    : SizedBox(
-                        height: 570,
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(20),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              // 1. CABECERA INSTITUCIONAL
-                              Container(
-                                color: const Color(0xFF17212B),
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 20,
-                                  vertical: 16,
-                                ),
-                                child: Row(
-                                  mainAxisAlignment:
-                                      MainAxisAlignment.spaceBetween,
-                                  children: [
-                                    Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: const [
-                                        Text(
-                                          'SENA',
-                                          style: TextStyle(
-                                            color: Color(
-                                              0xFF0F7A4D,
-                                            ), // Verde SENA
-                                            fontSize: 22,
-                                            fontWeight: FontWeight.bold,
-                                            letterSpacing: 1.2,
-                                          ),
-                                        ),
-                                        Text(
-                                          'CARNET DIGITAL',
-                                          style: TextStyle(
-                                            color: Colors.white70,
-                                            fontSize: 10,
-                                            fontWeight: FontWeight.w600,
-                                            letterSpacing: 1,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 10,
-                                        vertical: 4,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: const Color(0xFF0F7A4D),
-                                        borderRadius: BorderRadius.circular(12),
-                                      ),
-                                      child: Text(
-                                        (user?.role.isNotEmpty == true
-                                                ? user!.role
-                                                : 'Aprendiz')
-                                            .toUpperCase(),
-                                        style: const TextStyle(
-                                          color: Colors.white,
-                                          fontSize: 11,
-                                          fontWeight: FontWeight.bold,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-
-                              const SizedBox(height: 20),
-
-                              // 2. FOTO Y DATOS PERSONALES PRINCIPALES
-                              Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 20,
-                                ),
-                                child: Column(
-                                  children: [
-                                    // Avatar o foto de perfil
-                                    _CarnetPhoto(user: user),
-                                    const SizedBox(height: 8),
-
-                                    // Nombre
-                                    Text(
-                                      fullName,
-                                      style: const TextStyle(
-                                        fontSize: 18,
-                                        fontWeight: FontWeight.bold,
-                                        color: Color(0xFF17212B),
-                                      ),
-                                    ),
-                                    const SizedBox(height: 10),
-
-                                    // Cédula / CC y RH
-                                    Row(
-                                      mainAxisAlignment:
-                                          MainAxisAlignment.center,
-                                      children: [
-                                        Container(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 12,
-                                            vertical: 6,
-                                          ),
-                                          decoration: BoxDecoration(
-                                            color: Colors.grey.shade100,
-                                            borderRadius: BorderRadius.circular(
-                                              8,
-                                            ),
-                                            border: Border.all(
-                                              color: Colors.grey.shade300,
-                                            ),
-                                          ),
-                                          child: Text(
-                                            'CC: $documentNumber',
-                                            style: const TextStyle(
-                                              fontSize: 13,
-                                              fontWeight: FontWeight.w600,
-                                              color: Color(0xFF17212B),
-                                            ),
-                                          ),
-                                        ),
-                                        const SizedBox(width: 10),
-                                        Container(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 10,
-                                            vertical: 6,
-                                          ),
-                                          decoration: BoxDecoration(
-                                            color: Colors.red.shade50,
-                                            borderRadius: BorderRadius.circular(
-                                              8,
-                                            ),
-                                            border: Border.all(
-                                              color: Colors.red.shade200,
-                                            ),
-                                          ),
-                                          child: Text(
-                                            'RH: $rh',
+              child: AnimatedBuilder(
+                animation: _flipController,
+                builder: (context, child) {
+                  final transform = Matrix4.identity()
+                    ..setEntry(3, 2, 0.0015)
+                    ..rotateY(_flipController.value * 3.141592653589793);
+                  return Transform(
+                    alignment: Alignment.center,
+                    transform: transform,
+                    child: child,
+                  );
+                },
+                child: Container(
+                  width: double.infinity,
+                  height: 570,
+                  constraints: const BoxConstraints(maxWidth: 400),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(20),
+                    boxShadow: [
+                      BoxShadow(
+                        color: const Color(0xFF17212B).withValues(alpha: 0.12),
+                        blurRadius: 15,
+                        offset: const Offset(0, 8),
+                      ),
+                    ],
+                  ),
+                  child: _showBack
+                      ? Transform(
+                          alignment: Alignment.center,
+                          transform: Matrix4.identity()
+                            ..rotateY(3.141592653589793),
+                          child: _buildBack(fullName: fullName),
+                        )
+                      : SizedBox(
+                          height: 570,
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(20),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                // 1. CABECERA INSTITUCIONAL
+                                Container(
+                                  color: const Color(0xFF17212B),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 20,
+                                    vertical: 16,
+                                  ),
+                                  child: Row(
+                                    mainAxisAlignment:
+                                        MainAxisAlignment.spaceBetween,
+                                    children: [
+                                      Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: const [
+                                          Text(
+                                            'SENA',
                                             style: TextStyle(
-                                              fontSize: 13,
+                                              color: Color(
+                                                0xFF0F7A4D,
+                                              ), // Verde SENA
+                                              fontSize: 22,
                                               fontWeight: FontWeight.bold,
-                                              color: Colors.red.shade700,
+                                              letterSpacing: 1.2,
                                             ),
                                           ),
+                                          Text(
+                                            'CARNET DIGITAL',
+                                            style: TextStyle(
+                                              color: Colors.white70,
+                                              fontSize: 10,
+                                              fontWeight: FontWeight.w600,
+                                              letterSpacing: 1,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 10,
+                                          vertical: 4,
                                         ),
-                                      ],
-                                    ),
-                                  ],
-                                ),
-                              ),
-
-                              const SizedBox(height: 44),
-
-                              // 3. SECCIÓN INFERIOR: REGIONAL, CENTRO, PROGRAMA Y FICHA
-                              Container(
-                                width: double.infinity,
-                                padding: const EdgeInsets.fromLTRB(
-                                  18,
-                                  12,
-                                  18,
-                                  18,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: const Color(0xFFF3F6F4),
-                                  border: Border(
-                                    top: BorderSide(
-                                      color: Colors.grey.shade300,
-                                      width: 1,
-                                    ),
+                                        decoration: BoxDecoration(
+                                          color: const Color(0xFF0F7A4D),
+                                          borderRadius: BorderRadius.circular(
+                                            12,
+                                          ),
+                                        ),
+                                        child: Text(
+                                          (user?.role.isNotEmpty == true
+                                                  ? user!.role
+                                                  : 'Aprendiz')
+                                              .toUpperCase(),
+                                          style: const TextStyle(
+                                            color: Colors.white,
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.bold,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
                                   ),
                                 ),
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    // Regional y Centro
-                                    _buildInfoRow(
-                                      icon: Icons.location_city_rounded,
-                                      title: 'Regional: $regional',
-                                      subtitle: centerName,
-                                    ),
-                                    const Divider(height: 12, thickness: 0.8),
 
-                                    // Programa / Tecnólogo
-                                    _buildInfoRow(
-                                      icon: Icons.school_rounded,
-                                      title: 'Programa de Formación',
-                                      subtitle: program,
-                                    ),
-                                    const Divider(height: 12, thickness: 0.8),
+                                const SizedBox(height: 20),
 
-                                    // Número de Ficha
-                                    _buildInfoRow(
-                                      icon: Icons.subtitles_rounded,
-                                      title: 'Número de Ficha',
-                                      subtitle: groupNumber,
-                                      highlightSubtitle: true,
-                                    ),
-                                    if (!_detailsLoading &&
-                                        details?.status?.toLowerCase() !=
-                                            'activo')
-                                      const Padding(
-                                        padding: EdgeInsets.only(top: 12),
-                                        child: Text(
-                                          'No tienes un carnet activo asignado.',
-                                          textAlign: TextAlign.center,
-                                          style: TextStyle(
-                                            color: Colors.redAccent,
-                                          ),
+                                // 2. FOTO Y DATOS PERSONALES PRINCIPALES
+                                Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 20,
+                                  ),
+                                  child: Column(
+                                    children: [
+                                      // Avatar o foto de perfil
+                                      _CarnetPhoto(user: user),
+                                      const SizedBox(height: 8),
+
+                                      // Nombre
+                                      Text(
+                                        fullName,
+                                        style: const TextStyle(
+                                          fontSize: 18,
+                                          fontWeight: FontWeight.bold,
+                                          color: Color(0xFF17212B),
                                         ),
                                       ),
-                                  ],
+                                      const SizedBox(height: 10),
+
+                                      // Cédula / CC y RH
+                                      Row(
+                                        mainAxisAlignment:
+                                            MainAxisAlignment.center,
+                                        children: [
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 12,
+                                              vertical: 6,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              color: Colors.grey.shade100,
+                                              borderRadius:
+                                                  BorderRadius.circular(8),
+                                              border: Border.all(
+                                                color: Colors.grey.shade300,
+                                              ),
+                                            ),
+                                            child: Text(
+                                              'CC: $documentNumber',
+                                              style: const TextStyle(
+                                                fontSize: 13,
+                                                fontWeight: FontWeight.w600,
+                                                color: Color(0xFF17212B),
+                                              ),
+                                            ),
+                                          ),
+                                          const SizedBox(width: 10),
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 10,
+                                              vertical: 6,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              color: Colors.red.shade50,
+                                              borderRadius:
+                                                  BorderRadius.circular(8),
+                                              border: Border.all(
+                                                color: Colors.red.shade200,
+                                              ),
+                                            ),
+                                            child: Text(
+                                              'RH: $rh',
+                                              style: TextStyle(
+                                                fontSize: 13,
+                                                fontWeight: FontWeight.bold,
+                                                color: Colors.red.shade700,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ],
+                                  ),
                                 ),
-                              ),
-                            ],
+
+                                const SizedBox(height: 44),
+
+                                // 3. SECCIÓN INFERIOR: REGIONAL, CENTRO, PROGRAMA Y FICHA
+                                Container(
+                                  width: double.infinity,
+                                  padding: const EdgeInsets.fromLTRB(
+                                    18,
+                                    12,
+                                    18,
+                                    18,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFFF3F6F4),
+                                    border: Border(
+                                      top: BorderSide(
+                                        color: Colors.grey.shade300,
+                                        width: 1,
+                                      ),
+                                    ),
+                                  ),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      // Regional y Centro
+                                      _buildInfoRow(
+                                        icon: Icons.location_city_rounded,
+                                        title: 'Regional: $regional',
+                                        subtitle: centerName,
+                                      ),
+                                      const Divider(height: 12, thickness: 0.8),
+
+                                      // Programa / Tecnólogo
+                                      _buildInfoRow(
+                                        icon: Icons.school_rounded,
+                                        title: 'Programa de Formación',
+                                        subtitle: program,
+                                      ),
+                                      const Divider(height: 12, thickness: 0.8),
+
+                                      // Número de Ficha
+                                      _buildInfoRow(
+                                        icon: Icons.subtitles_rounded,
+                                        title: 'Número de Ficha',
+                                        subtitle: groupNumber,
+                                        highlightSubtitle: true,
+                                      ),
+                                      if (!_detailsLoading &&
+                                          details?.status?.toLowerCase() !=
+                                              'activo')
+                                        const Padding(
+                                          padding: EdgeInsets.only(top: 12),
+                                          child: Text(
+                                            'No tienes un carnet activo asignado.',
+                                            textAlign: TextAlign.center,
+                                            style: TextStyle(
+                                              color: Colors.redAccent,
+                                            ),
+                                          ),
+                                        ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
                         ),
-                      ),
+                ),
               ),
             ),
           ),
@@ -578,11 +598,7 @@ class _CarnetPhoto extends StatelessWidget {
       hasPhoto: user?.photoProfile?.isNotEmpty == true,
       radius: 45,
       backgroundColor: const Color(0xFF17212B).withValues(alpha: 0.1),
-      placeholder: const Icon(
-        Icons.person,
-        size: 55,
-        color: Color(0xFF17212B),
-      ),
+      placeholder: const Icon(Icons.person, size: 55, color: Color(0xFF17212B)),
     );
   }
 }

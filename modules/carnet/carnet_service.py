@@ -22,6 +22,8 @@ async def invalidate_carnet_cache(user_id: int | None = None) -> None:
             f"carnets:user:{user_id}",
             CACHE_USER_KEY.format(user_id=user_id),
         )
+    else:
+        await cache_delete("carnets:user:*")
     await cache_delete("carnets:all*", "reports:*")
 
 

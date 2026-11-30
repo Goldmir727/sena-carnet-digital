@@ -7,12 +7,15 @@ from modules.grupos.grupo_schema import GrupoCreate
 from core.config import settings
 from core.logger import logger
 from core.redis_client import cache_get, cache_set, cache_delete
+from modules.carnet.carnet_service import invalidate_carnet_cache
 
 
 async def invalidate_grupo_cache(grupo_id: int | None = None) -> None:
     if grupo_id is not None:
         await cache_delete(f"grupos:{grupo_id}", f"grupos:{grupo_id}:estudiantes", f"grupos:{grupo_id}:docentes")
     await cache_delete("grupos:all", "grupos:mis:*")
+    # La matrícula y los datos de la ficha se proyectan en los carnets.
+    await invalidate_carnet_cache()
 
 
 # Adaptación a base.sql:

@@ -4,10 +4,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from modules.centros.centro_schema import CentroCreate
 from core.logger import logger
 from core.redis_client import cache_get, cache_set, cache_delete
+from modules.carnet.carnet_service import invalidate_carnet_cache
 
 
 async def invalidate_centro_cache() -> None:
     await cache_delete("centros:all")
+    await invalidate_carnet_cache()
 
 
 class CentroService:

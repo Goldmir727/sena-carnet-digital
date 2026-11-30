@@ -1,5 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import api from './client';
+import { invalidateCarnetQueries } from './carnetCache';
 
 export function useUsers(estado = 'activos') {
   return useQuery({
@@ -28,7 +29,7 @@ export function useCreateUser() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (payload) => api.post('/users/', payload).then((r) => r.data),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['users'] }),
+    onSuccess: () => Promise.all([qc.invalidateQueries({ queryKey: ['users'] }), invalidateCarnetQueries(qc)]),
   });
 }
 
@@ -36,7 +37,7 @@ export function useUpdateUser() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ id, ...payload }) => api.put(`/users/${id}`, payload).then((r) => r.data),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['users'] }),
+    onSuccess: () => Promise.all([qc.invalidateQueries({ queryKey: ['users'] }), invalidateCarnetQueries(qc)]),
   });
 }
 
@@ -90,10 +91,11 @@ export function useImportUsersExcel() {
         .then((r) => r.data);
     },
     onSuccess: (_d, vars) => {
-      qc.invalidateQueries({ queryKey: ['users'] });
+      const refreshes = [invalidateCarnetQueries(qc), qc.invalidateQueries({ queryKey: ['users'] })];
       if (vars?.grupo_id !== undefined && vars?.grupo_id !== null) {
-        qc.invalidateQueries({ queryKey: ['grupos', vars.grupo_id, 'estudiantes'] });
+        refreshes.push(qc.invalidateQueries({ queryKey: ['grupos', vars.grupo_id, 'estudiantes'] }));
       }
+      return Promise.all(refreshes);
     },
   });
 }

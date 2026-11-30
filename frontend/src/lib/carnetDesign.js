@@ -39,6 +39,7 @@ export const CARNET_LAYOUT = {
   qr: { size: 16.0 },
   centro: { y: 72.8, size: 5.4 },
   programa: { y: 75.2, size: 5.4, line: 2.4 },
+  ficha: { y: 80.0, size: 4.5 },
   bottomBand: { y: 81.9, h: 3.7, size: 6.0 },
 };
 
@@ -95,6 +96,7 @@ export function buildCarnetData(carnet = {}, user = {}) {
     centro_nombre: c.centro_nombre || u.centro_nombre || c.centro || '',
     programa_nombre: c.programa_nombre || u.programa_nombre || c.programa || '',
     regional: c.regional || u.regional || '',
+    ficha_numero: c.ficha_numero ?? u.ficha_numero ?? '',
   };
 }
 
