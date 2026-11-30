@@ -453,21 +453,32 @@ class UserService:
             )
 
         if current_user["id"] == target_user_id:
-            immutable_fields = (
-                "email",
-                "nombres",
-                "apellidos",
-                "tipo_documento",
-                "numero_documento",
-            )
+            immutable_fields = ("nombres", "apellidos", "numero_documento")
             if any(getattr(user_update, field, None) is not None for field in immutable_fields):
                 raise HTTPException(
                     status_code=status.HTTP_403_FORBIDDEN,
                     detail=(
-                        "No puedes modificar tu nombre, correo institucional "
-                        "ni datos del documento desde tu perfil."
+                        "No puedes modificar tu nombre ni tu número de documento "
+                        "desde tu perfil."
                     ),
                 )
+
+            # El tipo de sangre solo puede fijarse durante la finalización
+            # inicial del perfil (onboarding). Una vez registrado, no puede
+            # modificarse desde el perfil propio.
+            if user_update.tipo_sangre is not None:
+                current_blood = await self.db.execute(
+                    text("SELECT blood_type FROM users WHERE id = :id;"),
+                    {"id": target_user_id},
+                )
+                if current_blood.scalar_one_or_none():
+                    raise HTTPException(
+                        status_code=status.HTTP_403_FORBIDDEN,
+                        detail=(
+                            "El tipo de sangre ya está registrado y no puede "
+                            "modificarse desde tu perfil."
+                        ),
+                    )
 
         update_fields = []
         params = {"id": target_user_id}

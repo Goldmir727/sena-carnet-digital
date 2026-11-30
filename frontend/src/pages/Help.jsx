@@ -93,7 +93,7 @@ export default function Help() {
       <HelpSection icon={UserPen} question="¿Cómo editar mis datos?">
         <p>1. Entra desde el avatar de la esquina superior derecha.</p>
         <p>2. Pulsa <strong>Editar mis datos</strong>.</p>
-        <p>3. Actualiza los campos que necesites y pulsa <strong>Guardar cambios</strong>.</p>
+        <p>3. Actualiza tu correo, tipo de documento o contraseña y pulsa <strong>Guardar cambios</strong>. Los demás datos son de solo lectura.</p>
         <p>
           <Badge variant="yellow">Importante:</Badge> Tu rol no puede modificarse desde tu perfil. Solo un Coordinador
           puede cambiar el rol de otra persona.

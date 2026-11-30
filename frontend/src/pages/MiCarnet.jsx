@@ -142,14 +142,12 @@ export default function MiCarnet() {
     if (editForm.password && editForm.password.length < 6) errs.password = 'La contraseña debe tener mínimo 6 caracteres';
     setEditErrors(errs);
     if (Object.keys(errs).length) return;
+    // Solo se envían los campos editables del perfil propio.
+    // Nombres, apellidos, documento y tipo de sangre son de solo lectura.
     const payload = {
       email,
-      ...(editForm.nombres.trim() && { nombres: editForm.nombres.trim() }),
-      ...(editForm.apellidos.trim() && { apellidos: editForm.apellidos.trim() }),
       ...(editForm.tipo_documento && { tipo_documento: editForm.tipo_documento }),
-      ...(editForm.numero_documento.trim() && { numero_documento: editForm.numero_documento.trim() }),
       ...(editForm.password && { password: editForm.password }),
-      ...(editForm.tipo_sangre ? { tipo_sangre: editForm.tipo_sangre } : { tipo_sangre: null }),
     };
     try {
       await updateUser.mutateAsync({ id: user?.id || authUser?.id, ...payload });
@@ -523,9 +521,12 @@ export default function MiCarnet() {
           </>
         }
       >
+        <p className="mb-4 text-xs text-slate-500">
+          Los campos en gris son de solo lectura. Puedes actualizar tu correo, tipo de documento y contraseña.
+        </p>
         <div className="grid gap-4 sm:grid-cols-2">
-          <Input label="Nombres" value={editForm.nombres} onChange={(e) => setEditForm({ ...editForm, nombres: e.target.value })} />
-          <Input label="Apellidos" value={editForm.apellidos} onChange={(e) => setEditForm({ ...editForm, apellidos: e.target.value })} />
+          <Input label="Nombres" value={editForm.nombres} disabled />
+          <Input label="Apellidos" value={editForm.apellidos} disabled />
           <Input label="Correo electrónico" type="email" icon={Mail} value={editForm.email} onChange={(e) => setEditForm({ ...editForm, email: e.target.value })} error={editErrors.email} />
           <Select
             label="Tipo de documento"
@@ -535,15 +536,14 @@ export default function MiCarnet() {
             placeholder="Sin especificar"
             allowEmpty
           />
-          <Input label="Número de documento" value={editForm.numero_documento} onChange={(e) => setEditForm({ ...editForm, numero_documento: e.target.value })} />
+          <Input label="Número de documento" value={editForm.numero_documento} disabled />
           <Select
             label="Tipo de sangre"
             options={TIPOS_SANGRE}
             value={editForm.tipo_sangre}
-            onChange={(e) => setEditForm({ ...editForm, tipo_sangre: e.target.value })}
             placeholder="Sin especificar"
             allowEmpty
-            hint="Incluye el RH: por ejemplo O+ u O−"
+            disabled
           />
           <Input label="Nueva contraseña" type="password" icon={Lock} value={editForm.password} onChange={(e) => setEditForm({ ...editForm, password: e.target.value })} error={editErrors.password} hint="Opcional. Mínimo 6 caracteres." />
         </div>
