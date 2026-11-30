@@ -33,6 +33,7 @@ class _QrAsistenciaPageState extends State<QrAsistenciaPage> {
   int? sesionId;
   String? mensajeError;
   String? docente;
+  DateTime? _expiresAt;
   final QrService _qrService = QrService();
 
   @override
@@ -66,6 +67,7 @@ class _QrAsistenciaPageState extends State<QrAsistenciaPage> {
         resultado['expires_at']?.toString() ?? '',
       )?.toLocal();
       final remaining = expires?.difference(DateTime.now()).inSeconds ?? 0;
+      _expiresAt = expires;
 
       setState(() {
         qrToken = tokenQr.toString();
@@ -83,7 +85,7 @@ class _QrAsistenciaPageState extends State<QrAsistenciaPage> {
       setState(() {
         cargandoQr = false;
         asistenciaActiva = false;
-        mensajeError = 'No fue posible crear la sesión. Revisa tu conexión e inténtalo de nuevo.';
+        mensajeError = 'No fue posible recuperar o crear la sesión. Revisa tu conexión e inténtalo de nuevo.';
       });
     }
   }
@@ -92,10 +94,11 @@ class _QrAsistenciaPageState extends State<QrAsistenciaPage> {
     timer?.cancel();
 
     timer = Timer.periodic(const Duration(seconds: 1), (timer) {
-      if (segundosRestantes > 0) {
+      final remaining = _expiresAt?.difference(DateTime.now()).inSeconds ?? 0;
+      if (remaining > 0) {
         if (mounted) {
           setState(() {
-            segundosRestantes--;
+            segundosRestantes = remaining;
           });
         }
       } else {

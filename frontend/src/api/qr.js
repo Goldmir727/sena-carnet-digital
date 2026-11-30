@@ -1,7 +1,20 @@
-import { useMutation } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import api from './client';
 import API_BASE from './base';
 import { getAccessToken } from '../utils/session';
+import { useAuth } from '../hooks/useAuth';
+
+export function useQrClaseActivo() {
+  const { user } = useAuth();
+  return useQuery({
+    queryKey: ['qr-clase-activo', user?.id],
+    queryFn: async () => (await api.get('/qr/clase/activo')).data,
+    enabled: !!user?.id,
+    staleTime: 0,
+    gcTime: 0,
+    refetchOnMount: 'always',
+  });
+}
 
 export function useGenerarQrCarnet() {
   return useMutation({

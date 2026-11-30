@@ -31,6 +31,15 @@ async def generate_clase_qr(
     return await service.generate_qr_clase(current_user["id"], body.grupo_id)
 
 
+@router.get("/clase/activo", response_model=QRClaseResponse | None)
+async def get_active_class_qr(
+    grupo_id: int | None = Query(None, gt=0),
+    db: AsyncSession = Depends(get_db),
+    current_user: dict = Depends(get_docente_user),
+):
+    return await QRService(db).get_active_class_qr(current_user["id"], grupo_id)
+
+
 @router.get("/carnet/image")
 async def get_carnet_qr_image(
     token: str = Query(...),

@@ -80,6 +80,30 @@ class QRService:
 
         return {"qr_token": token, "expires_at": expires_at.isoformat()}
 
+    async def get_active_class_qr(self, docente_id: int, grupo_id: int | None = None) -> dict | None:
+        """Recuperar la sesión vigente del docente sin emitir ni extender el QR."""
+        result = await self.db.execute(
+            text("""
+                SELECT s.id AS sesion_id, s.ficha_id AS grupo_id, s.qr_token,
+                       s.qr_expires_at AS expires_at, f.number AS grupo,
+                       (u.name || ' ' || u.last_name) AS docente
+                FROM sesiones s
+                JOIN fichas f ON f.id = s.ficha_id
+                JOIN users u ON u.id = s.instructor_id
+                WHERE s.instructor_id = :docente_id
+                  AND s.status = 'en_curso'
+                  AND s.qr_token IS NOT NULL
+                  AND s.qr_expires_at > NOW()
+            """ + (" AND s.ficha_id = :grupo_id" if grupo_id is not None else "") + " ORDER BY s.id DESC LIMIT 1;"),
+            {"docente_id": docente_id, **({"grupo_id": grupo_id} if grupo_id is not None else {})},
+        )
+        row = result.mappings().first()
+        if row is None:
+            return None
+        data = dict(row)
+        data["expires_at"] = data["expires_at"].isoformat()
+        return data
+
     async def generate_qr_clase(self, docente_id: int, grupo_id: int) -> dict:
         # base.sql: grupos=fichas, QR clase=sesiones.qr_token/qr_expires_at
         ficha = await self.db.execute(
@@ -134,6 +158,7 @@ class QRService:
 
         return {
             "sesion_id": session_id,
+            "grupo_id": grupo_id,
             "qr_token": token,
             "expires_at": expires_at.isoformat(),
             "grupo": ficha_row["number"],

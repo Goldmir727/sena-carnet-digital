@@ -34,6 +34,21 @@ class QrService {
       throw Exception('La sesión ha expirado.');
     }
 
+    // Al volver a abrir una ficha, reutilizar su sesión vigente. Un fallo de
+    // consulta no debe crear otra sesión ni sustituir el QR a ciegas.
+    final activeResponse = await _apiClient.get(
+      '/qr/clase/activo',
+      token: token,
+      queryParameters: {'grupo_id': groupId.toString()},
+    );
+    if (activeResponse.statusCode != 200) {
+      throw Exception('No se pudo recuperar la sesión de asistencia.');
+    }
+    final active = jsonDecode(activeResponse.body);
+    if (active != null) {
+      return Map<String, dynamic>.from(active as Map);
+    }
+
     final now = DateTime.now();
     var start = DateTime(now.year, now.month, now.day, now.hour, now.minute);
     final proposedEnd = start.add(const Duration(minutes: 30));

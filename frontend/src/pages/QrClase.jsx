@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { QrCode, RefreshCw, Clock, GraduationCap, Users } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useMisGrupos } from '../api/grupos';
-import { useGenerarQrClase, fetchQrImageBlob } from '../api/qr';
+import { useGenerarQrClase, useQrClaseActivo, fetchQrImageBlob } from '../api/qr';
 import { getErr } from '../lib/errors';
 import PageHeader from '../components/ui/PageHeader';
 import Card from '../components/ui/Card';
@@ -21,16 +21,18 @@ function formatSegundos(total) {
 export default function QrClase() {
   const grupos = useMisGrupos();
   const generar = useGenerarQrClase();
+  const activo = useQrClaseActivo();
 
   const [grupoId, setGrupoId] = useState('');
-  const [qr, setQr] = useState(null);
+  const [generatedQr, setQr] = useState(null);
+  const qr = generatedQr || activo.data;
   const [qrImgUrl, setQrImgUrl] = useState(null);
-  const [expiresAt, setExpiresAt] = useState(null);
-  const [now, setNow] = useState(0);
+  const expiresAt = qr ? new Date(qr.expires_at).getTime() : null;
+  const [now, setNow] = useState(() => Date.now());
   const urlRef = useRef(null);
 
   const data = grupos.data || [];
-  const grupoSeleccionado = grupoId || (data.length === 1 ? data[0].id : '');
+  const grupoSeleccionado = grupoId || qr?.grupo_id || (data.length === 1 ? data[0].id : '');
 
   useEffect(() => {
     if (!expiresAt) return;
@@ -68,13 +70,11 @@ export default function QrClase() {
       toast.error('Selecciona el grupo de la clase');
       return;
     }
-    setQr(null);
-    setQrImgUrl(null);
-    setNow(Date.now());
     try {
       const res = await generar.mutateAsync(Number(grupoSeleccionado));
+      setQrImgUrl(null);
+      setNow(Date.now());
       setQr(res);
-      setExpiresAt(new Date(res.expires_at).getTime());
       toast.success('QR generado. Proyecta la pantalla a tus aprendices.');
     } catch (e) {
       toast.error(getErr(e));
@@ -92,6 +92,10 @@ export default function QrClase() {
           : 'text-sena-green-dark bg-sena-tint-100';
 
   if (grupos.isLoading) return <LoadingState label="Cargando tus grupos…" />;
+  if (activo.isPending) return <LoadingState label="Recuperando el QR de clase…" />;
+  if (activo.isError && !generatedQr) {
+    return <ErrorState title="No se pudo recuperar el QR vigente" message={getErr(activo.error)} onRetry={activo.refetch} />;
+  }
 
   if (grupos.isError) {
     return (
@@ -134,7 +138,7 @@ export default function QrClase() {
                 value={grupoSeleccionado}
                 onChange={(e) => setGrupoId(e.target.value)}
                 placeholder="Selecciona el grupo"
-                hint="El QR solo funciona para el grupo seleccionado y se invalida al expirar o al usarse."
+                 hint="El QR funciona para este grupo mientras la sesión esté abierta y el código siga vigente."
               />
               <Button fullWidth icon={QrCode} onClick={onGenerar} loading={generar.isPending}>
                 Generar QR de clase
@@ -180,7 +184,9 @@ export default function QrClase() {
 
         <div className="flex flex-col items-center px-5 py-8">
           <div className="flex h-72 w-72 max-w-full items-center justify-center rounded-2xl border border-slate-200 bg-white p-4 shadow-soft">
-            {qrImgUrl ? (
+            {restantes === 0 ? (
+              <p className="text-center text-sm text-red-600">El QR expiró. Genera uno nuevo para continuar.</p>
+            ) : qrImgUrl ? (
               <img src={qrImgUrl} alt="QR de clase" className="h-full w-full object-contain" />
             ) : (
               <span className="flex h-10 w-10 animate-spin items-center justify-center rounded-full border-2 border-sena-tint-200 border-t-sena-green" />
@@ -190,7 +196,7 @@ export default function QrClase() {
             {qr.qr_token}
           </p>
           <p className="mt-3 text-center text-xs text-slate-400">
-            El código expira automáticamente y queda sin efecto al ser escaneado.
+            Puedes salir y volver a este apartado para recuperar el QR mientras siga vigente y la sesión esté abierta.
           </p>
         </div>
       </Card>
