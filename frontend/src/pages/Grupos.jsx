@@ -6,6 +6,7 @@ import { useGrupos,
   useUpdateGrupo,
   useDeleteGrupo,
   useGrupoEstudiantes,
+  useGrupoDocentes,
   useAsignarEstudiantes,
   useQuitarEstudiante,
   useAsignarDocentes,
@@ -60,6 +61,7 @@ export default function Grupos() {
   const [previewLoading, setPreviewLoading] = useState(false);
 
   const estudiantesQuery = useGrupoEstudiantes(detail?.id);
+  const docentesQuery = useGrupoDocentes(detail?.id);
   const asignarEstudiantes = useAsignarEstudiantes();
   const quitarEstudiante = useQuitarEstudiante();
   const asignarDocentes = useAsignarDocentes();
@@ -76,7 +78,7 @@ export default function Grupos() {
       : [];
 
   const memberIds = new Set((estudiantesQuery.data || []).map((m) => m.id ?? m.user_id));
-  const docentesAsignados = new Set((detail?.docentes || []).map((d) => d.id ?? d.user_id));
+  const docentesAsignados = new Set((docentesQuery.data || []).map((d) => String(d.id ?? d.user_id)));
 
   const set = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }));
 
@@ -147,7 +149,7 @@ export default function Grupos() {
   };
 
   const availableAprenderes = aprenderes.filter((u) => !memberIds.has(u.id));
-  const availableDocentes = docentes.filter((u) => !docentesAsignados.has(u.id));
+  const availableDocentes = docentes.filter((u) => !docentesAsignados.has(String(u.id)));
 
   const onAsignarEstudiantes = async () => {
     if (!pendingUserIds.length) return;
@@ -162,10 +164,14 @@ export default function Grupos() {
   };
 
   const onAsignarDocentes = async () => {
-    if (!pendingUserIds.length) return;
+    if (!pendingUserIds.length || docentesQuery.isPending || docentesQuery.isError || asignarDocentes.isPending) return;
     try {
-      await asignarDocentes.mutateAsync({ id: detail.id, user_ids: pendingUserIds });
-      toast.success(`${pendingUserIds.length} docente(s) asignado(s)`);
+      const result = await asignarDocentes.mutateAsync({ id: detail.id, user_ids: pendingUserIds });
+      const added = result.agregados;
+      const skipped = result.omitidos_duplicados;
+      toast.success(added > 0
+        ? `${added} docente(s) asignado(s)${skipped > 0 ? `; ${skipped} ya estaban asignados` : ''}`
+        : 'Sin cambios: los docentes ya estaban asignados');
       setAddDocentesOpen(false);
       setPendingUserIds([]);
     } catch (e) {
@@ -457,7 +463,7 @@ export default function Grupos() {
         open={!!detail && !addEstudiantesOpen && !addDocentesOpen && !importOpen}
         onClose={() => setDetail(null)}
         title={`Integrantes · ${detail?.nombre || ''}`}
-        description="Aprendices vinculados a este grupo."
+        description="Aprendices y docentes vinculados a esta ficha."
         size="lg"
       >
         <div className="space-y-4">
@@ -469,6 +475,7 @@ export default function Grupos() {
               Añadir aprendices
             </Button>
           </div>
+          <h3 className="text-sm font-semibold text-sena-ink">Aprendices</h3>
           {estudiantesQuery.isError ? (
             <p className="text-sm text-red-600">{getErr(estudiantesQuery.error)}</p>
           ) : (
@@ -476,8 +483,30 @@ export default function Grupos() {
               columns={estudianteColumns}
               rows={estudiantesQuery.data || []}
               loading={estudiantesQuery.isLoading}
-              emptyTitle="Sin integrantes"
+              emptyTitle="Sin aprendices"
               emptyMessage="Añade aprendices a este grupo."
+              keyField="id"
+            />
+          )}
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="text-sm font-semibold text-sena-ink">Docentes</h3>
+            <Button size="sm" variant="outline" icon={UserPlus} onClick={() => { setPendingUserIds([]); setAddDocentesOpen(true); }}>
+              Añadir docentes
+            </Button>
+          </div>
+          {docentesQuery.isError ? (
+            <ErrorState message={getErr(docentesQuery.error)} onRetry={() => docentesQuery.refetch()} />
+          ) : (
+            <Table
+              columns={[
+                { key: 'nombre', label: 'Docente', render: (r) => <span className="font-medium text-sena-ink">{[r.nombres, r.apellidos].filter(Boolean).join(' ') || r.username || r.email || '—'}</span> },
+                { key: 'numero_documento', label: 'Documento' },
+                { key: 'email', label: 'Correo' },
+              ]}
+              rows={docentesQuery.data || []}
+              loading={docentesQuery.isPending}
+              emptyTitle="Sin docentes"
+              emptyMessage="Añade docentes a esta ficha."
               keyField="id"
             />
           )}
@@ -545,13 +574,17 @@ export default function Grupos() {
             <Button variant="secondary" onClick={() => { setAddDocentesOpen(false); setPendingUserIds([]); }}>
               Cancelar
             </Button>
-            <Button icon={UserPlus} onClick={onAsignarDocentes} loading={asignarDocentes.isPending} disabled={!pendingUserIds.length}>
+            <Button icon={UserPlus} onClick={onAsignarDocentes} loading={asignarDocentes.isPending} disabled={!pendingUserIds.length || docentesQuery.isPending || docentesQuery.isError || usersQuery.isPending || usersQuery.isError}>
               Asignar {pendingUserIds.length > 0 ? `(${pendingUserIds.length})` : ''}
             </Button>
           </>
         }
       >
-        {availableDocentes.length === 0 ? (
+        {docentesQuery.isError || usersQuery.isError ? (
+          <ErrorState message={getErr(docentesQuery.error || usersQuery.error)} onRetry={() => { docentesQuery.refetch(); usersQuery.refetch(); }} />
+        ) : docentesQuery.isPending || usersQuery.isPending ? (
+          <p role="status" className="text-sm text-slate-500">Cargando docentes y asignaciones…</p>
+        ) : availableDocentes.length === 0 ? (
           <EmptyState
             compact
             icon={Users}
