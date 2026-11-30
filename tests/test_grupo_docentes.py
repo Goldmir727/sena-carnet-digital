@@ -56,3 +56,60 @@ def test_assignment_rejects_non_teachers_before_writing():
     assert exc.value.status_code == 400
     db.execute.assert_not_awaited()
     db.commit.assert_not_awaited()
+
+
+def test_remove_teacher_deletes_all_sessions_without_attendance(monkeypatch):
+    db = AsyncMock()
+    db.execute.side_effect = [Result(1), Result(None), Result(None), Result(None)]
+    service = GrupoService(db)
+    service._grupo_exists = AsyncMock(return_value=True)
+    invalidate = AsyncMock()
+    monkeypatch.setattr("modules.grupos.grupo_service.invalidate_grupo_cache", invalidate)
+
+    result = asyncio.run(service.remove_docente(7, 20))
+    assert result["detail"] == "Docente removido correctamente."
+    queries = [str(call.args[0]) for call in db.execute.await_args_list]
+    assert any("SET director_id = NULL" in query for query in queries)
+    assert any("DELETE FROM sesiones" in query for query in queries)
+    assert all("status = 'programada'" not in query for query in queries)
+    db.commit.assert_awaited_once()
+    db.rollback.assert_not_awaited()
+    invalidate.assert_awaited_once_with(7)
+
+
+def test_remove_teacher_rejects_unassigned_user():
+    db = AsyncMock()
+    db.execute.side_effect = [Result(None)]
+    service = GrupoService(db)
+    service._grupo_exists = AsyncMock(return_value=True)
+
+    with pytest.raises(HTTPException) as exc:
+        asyncio.run(service.remove_docente(7, 20))
+    assert exc.value.status_code == 404
+    db.commit.assert_not_awaited()
+
+
+def test_remove_teacher_preserves_sessions_with_attendance():
+    db = AsyncMock()
+    db.execute.side_effect = [Result(1), Result(1)]
+    service = GrupoService(db)
+    service._grupo_exists = AsyncMock(return_value=True)
+
+    with pytest.raises(HTTPException) as exc:
+        asyncio.run(service.remove_docente(7, 20))
+    assert exc.value.status_code == 409
+    assert "asistencias" in exc.value.detail
+    db.commit.assert_not_awaited()
+
+
+def test_remove_teacher_rolls_back_on_delete_failure():
+    db = AsyncMock()
+    db.execute.side_effect = [Result(1), Result(None), Result(None), RuntimeError("fallo al borrar")]
+    service = GrupoService(db)
+    service._grupo_exists = AsyncMock(return_value=True)
+
+    with pytest.raises(HTTPException) as exc:
+        asyncio.run(service.remove_docente(7, 20))
+    assert exc.value.status_code == 500
+    db.commit.assert_not_awaited()
+    db.rollback.assert_awaited_once()

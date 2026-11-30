@@ -11,15 +11,16 @@ from services.qr_service import generate_qr_token
 
 
 # Claves versionadas: los carnets cacheados con la estructura anterior no
-# contienen regional/programa/rol y no deben servirse a la nueva vista.
-CACHE_USER_KEY = "carnets:user:v2:{user_id}"
-CACHE_ALL_KEY = "carnets:all:v2:{estado}"
+# contienen regional/programa/rol ni la ficha del docente y no deben servirse.
+CACHE_USER_KEY = "carnets:user:v3:{user_id}"
+CACHE_ALL_KEY = "carnets:all:v3:{estado}"
 
 
 async def invalidate_carnet_cache(user_id: int | None = None) -> None:
     if user_id is not None:
         await cache_delete(
             f"carnets:user:{user_id}",
+            f"carnets:user:v2:{user_id}",
             CACHE_USER_KEY.format(user_id=user_id),
         )
     else:
@@ -40,16 +41,28 @@ TRANSICIONES_PERMITIDAS = {
 # Sin columna status -> estado derivado: Vencido si expiration_date < hoy, else Activo.
 ESTADO_SQL = "CASE WHEN c.expiration_date < CURRENT_DATE THEN 'Vencido' ELSE 'Activo' END"
 
-# Centro/programa del titular, derivados de su matrícula activa más reciente
-# (matriculas -> fichas -> centros_formacion / programa_formacion). No hay
-# columna de centro en users, por eso se resuelve aquí igual que en UserService.
-# El LATERAL evita repetir la misma subconsulta para cada columna derivada.
+# Centro/programa del titular. Un Aprendiz se vincula por su matrícula activa;
+# un Docente no tiene matrícula, se vincula por la sesión creada al asignarlo
+# o por la dirección de la ficha. Se prioriza la sesión más reciente, luego la
+# dirección y, por último, la matrícula. El LATERAL evita repetir la búsqueda
+# para cada columna derivada.
 CENTRO_JOIN = """
     LEFT JOIN LATERAL (
-        SELECT m.ficha_id
-        FROM matriculas m
-        WHERE m.user_id = c.user_id AND m.status = 'activa'
-        ORDER BY m.id DESC
+        SELECT asignacion.ficha_id
+        FROM (
+            SELECT s.ficha_id, 0 AS prioridad, s.id AS referencia
+            FROM sesiones s
+            WHERE s.instructor_id = c.user_id
+            UNION ALL
+            SELECT f2.id AS ficha_id, 1 AS prioridad, f2.id AS referencia
+            FROM fichas f2
+            WHERE f2.director_id = c.user_id
+            UNION ALL
+            SELECT m.ficha_id, 2 AS prioridad, m.id AS referencia
+            FROM matriculas m
+            WHERE m.user_id = c.user_id AND m.status = 'activa'
+        ) asignacion
+        ORDER BY asignacion.prioridad ASC, asignacion.referencia DESC
         LIMIT 1
     ) um ON TRUE
     LEFT JOIN fichas f ON f.id = um.ficha_id

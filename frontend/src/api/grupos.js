@@ -86,7 +86,11 @@ export function useAsignarDocentes() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ id, user_ids }) => api.post(`/grupos/${id}/docentes`, { user_ids }).then((r) => r.data),
-    onSuccess: (_d, vars) => qc.invalidateQueries({ queryKey: ['grupos', vars.id, 'docentes'] }),
+    onSuccess: (_d, vars) => Promise.all([
+      qc.invalidateQueries({ queryKey: ['grupos', vars.id, 'docentes'] }),
+      qc.invalidateQueries({ queryKey: ['users'] }),
+      invalidateCarnetQueries(qc),
+    ]),
   });
 }
 
@@ -94,6 +98,10 @@ export function useQuitarDocente() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ grupo_id, user_id }) => api.delete(`/grupos/${grupo_id}/docentes/${user_id}`).then((r) => r.data),
-    onSuccess: (_d, vars) => qc.invalidateQueries({ queryKey: ['grupos', vars.grupo_id, 'docentes'] }),
+    onSuccess: (_d, vars) => Promise.all([
+      qc.invalidateQueries({ queryKey: ['grupos', vars.grupo_id, 'docentes'] }),
+      qc.invalidateQueries({ queryKey: ['users'] }),
+      invalidateCarnetQueries(qc),
+    ]),
   });
 }

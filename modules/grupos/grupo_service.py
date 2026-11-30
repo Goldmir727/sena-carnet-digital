@@ -1,5 +1,4 @@
 from datetime import date, timedelta
-from datetime import date, timedelta
 from fastapi import HTTPException, status
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -382,27 +381,55 @@ class GrupoService:
     async def remove_docente(self, grupo_id: int, user_id: int) -> dict:
         if not await self._grupo_exists(grupo_id):
             raise HTTPException(status_code=404, detail="Grupo no encontrado.")
-        await self.db.execute(
-            text("UPDATE fichas SET director_id = NULL WHERE id = :g AND director_id = :u;"),
+
+        asignado = await self.db.execute(
+            text("""
+                SELECT 1
+                WHERE EXISTS (
+                    SELECT 1 FROM fichas WHERE id = :g AND director_id = :u
+                ) OR EXISTS (
+                    SELECT 1 FROM sesiones WHERE ficha_id = :g AND instructor_id = :u
+                );
+            """),
             {"g": grupo_id, "u": user_id},
         )
-        res = await self.db.execute(
-            text("DELETE FROM sesiones WHERE ficha_id = :g AND instructor_id = :u AND status = 'programada' RETURNING id;"),
+        if asignado.first() is None:
+            raise HTTPException(status_code=404, detail="El docente no está asignado a este grupo.")
+
+        # Las asistencias son historial: si existen, no se puede borrar la
+        # sesión ni ocultar al docente sin perder trazabilidad.
+        con_asistencias = await self.db.execute(
+            text("""
+                SELECT 1
+                FROM asistencias a
+                JOIN sesiones s ON s.id = a.session_id
+                WHERE s.ficha_id = :g AND s.instructor_id = :u
+                LIMIT 1;
+            """),
             {"g": grupo_id, "u": user_id},
         )
-        await self.db.commit()
+        if con_asistencias.first() is not None:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="No se puede quitar al docente porque tiene asistencias registradas en este grupo.",
+            )
+
+        try:
+            await self.db.execute(
+                text("UPDATE fichas SET director_id = NULL WHERE id = :g AND director_id = :u;"),
+                {"g": grupo_id, "u": user_id},
+            )
+            await self.db.execute(
+                text("DELETE FROM sesiones WHERE ficha_id = :g AND instructor_id = :u;"),
+                {"g": grupo_id, "u": user_id},
+            )
+            await self.db.commit()
+        except Exception:
+            await self.db.rollback()
+            logger.exception("Error al quitar docente del grupo.")
+            raise HTTPException(status_code=500, detail="Error al quitar el docente del grupo.")
+
         await invalidate_grupo_cache(grupo_id)
-        # Si no era director ni tenía sesiones programadas, verificar que al menos dictaba algo
-        check = await self.db.execute(
-            text("SELECT 1 FROM sesiones WHERE ficha_id = :g AND instructor_id = :u LIMIT 1;"),
-            {"g": grupo_id, "u": user_id},
-        )
-        cur = await self.db.execute(text("SELECT director_id FROM fichas WHERE id = :id;"), {"id": grupo_id})
-        # Si no borró nada y no es director actual ni tiene sesiones, 404
-        if res.rowcount == 0 and check.first() is None:
-            # verificar si alguna vez fue docente (director anterior ya nulado arriba hace ambiguo;
-            # se acepta como removido si existía el grupo y el usuario)
-            pass
         return {"detail": "Docente removido correctamente."}
 
     async def get_mis_grupos(self, user_id: int) -> list[dict]:

@@ -26,7 +26,7 @@ with sync_playwright() as p:
     teacher = {"id": 20, "nombres": "Docente", "apellidos": "Prueba", "email": "docente@example.com", "numero_documento": "999000", "role_id": 2}
     assigned = []
     posts = []
-    state = {"fail_read": False, "fail_write": False, "duplicate": False}
+    state = {"fail_read": False, "fail_write": False, "duplicate": False, "fail_remove": False}
     group = {"id": 7, "nombre": "3171944", "created_at": "2026-11-30T00:00:00Z"}
 
     def mock(route):
@@ -54,6 +54,12 @@ with sync_playwright() as p:
                 status, data = 500, {"detail": "No se pudieron consultar los docentes"}
             else:
                 data = assigned
+        elif path == "/grupos/7/docentes/20":
+            if state["fail_remove"]:
+                status, data = 409, {"detail": "No se puede quitar al docente porque tiene asistencias registradas en este grupo."}
+            else:
+                assigned.clear()
+                data = {"detail": "Docente removido correctamente."}
         route.fulfill(status=status, json=data, headers=headers)
 
     # Solo los recursos de la web local salen a red; cualquier API se simula.
@@ -118,6 +124,29 @@ with sync_playwright() as p:
     dialog.get_by_role("button", name="Asignar (1)", exact=True).click()
     expect(page.get_by_text("Sin cambios: los docentes ya estaban asignados", exact=True)).to_be_visible()
     expect(page.get_by_role("cell", name="Docente Prueba", exact=True)).to_be_visible()
+
+    # Quitar un docente ingresado por error y volver a asignarlo.
+    page.get_by_role("button", name="Quitar docente del grupo").click()
+    expect(page.get_by_text("Docente retirado del grupo", exact=True)).to_be_visible()
+    expect(page.get_by_role("cell", name="Docente Prueba", exact=True)).to_have_count(0)
+    page.get_by_role("button", name="Añadir docentes", exact=True).click()
+    dialog = page.get_by_role("dialog")
+    expect(dialog.get_by_role("checkbox")).to_have_count(1)
+    dialog.get_by_role("checkbox").check()
+    dialog.get_by_role("button", name="Asignar (1)", exact=True).click()
+    expect(page.get_by_role("cell", name="Docente Prueba", exact=True)).to_be_visible()
+
+    # Si el docente ya tiene asistencias, se conserva el historial y se informa.
+    state["fail_remove"] = True
+    page.get_by_role("button", name="Quitar docente del grupo").click()
+    expect(page.get_by_text("No se puede quitar al docente porque tiene asistencias registradas en este grupo.", exact=True)).to_be_visible()
+    expect(page.get_by_role("cell", name="Docente Prueba", exact=True)).to_be_visible()
+
+    state["fail_remove"] = False
+    page.get_by_role("button", name="Quitar docente del grupo").click()
+    expect(page.get_by_text("Docente retirado del grupo", exact=True)).to_be_visible()
+    expect(page.get_by_role("cell", name="Docente Prueba", exact=True)).to_have_count(0)
+
     assert not errors, errors
     browser.close()
-    print("OK: asignación, integrantes, exclusión, recarga, errores de lectura/escritura y duplicados (API simulada).")
+    print("OK: asignación, integrantes, exclusión, recarga, errores, duplicados y retiro de docentes (API simulada).")

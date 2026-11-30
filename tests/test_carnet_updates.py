@@ -164,6 +164,24 @@ def test_program_update_invalidates_carnets(monkeypatch):
     invalidation.assert_awaited_once_with()
 
 
+def test_carnet_query_resolves_teacher_group_without_enrollment(monkeypatch):
+    db = AsyncMock()
+    db.execute.return_value = result({
+        "regional": "Risaralda", "programa_nombre": "ADSO", "ficha_numero": "3171944",
+    })
+    monkeypatch.setattr(carnet_service, "cache_get", AsyncMock(return_value=None))
+    monkeypatch.setattr(carnet_service, "cache_set", AsyncMock())
+
+    data = asyncio.run(carnet_service.CarnetService(db).get_carnet_by_user(20))
+    assert data["ficha_numero"] == "3171944"
+    query = str(db.execute.await_args.args[0])
+    # Un docente no tiene matrícula: la ficha se resuelve por su sesión o dirección.
+    assert "s.instructor_id = c.user_id" in query
+    assert "f2.director_id = c.user_id" in query
+    assert "m.status = 'activa'" in query
+    assert "ORDER BY asignacion.prioridad" in query
+
+
 def test_me_response_keeps_regional_program_and_group(monkeypatch):
     from main import app
     from core.database import get_db

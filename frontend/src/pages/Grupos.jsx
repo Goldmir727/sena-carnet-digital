@@ -10,6 +10,7 @@ import { useGrupos,
   useAsignarEstudiantes,
   useQuitarEstudiante,
   useAsignarDocentes,
+  useQuitarDocente,
 } from '../api/grupos';
 import { useCentros } from '../api/centros';
 import { useRegionales, useCentrosByRegional } from '../api/regionales';
@@ -65,6 +66,7 @@ export default function Grupos() {
   const asignarEstudiantes = useAsignarEstudiantes();
   const quitarEstudiante = useQuitarEstudiante();
   const asignarDocentes = useAsignarDocentes();
+  const quitarDocente = useQuitarDocente();
   const importarExcel = useImportUsersExcel();
   const usersQuery = useUsers();
 
@@ -317,6 +319,41 @@ export default function Grupos() {
     },
   ];
 
+  const docenteColumns = [
+    {
+      key: 'nombre',
+      label: 'Docente',
+      render: (r) => (
+        <span className="font-medium text-sena-ink">
+          {[r.nombres, r.apellidos].filter(Boolean).join(' ') || r.username || r.email || '—'}
+        </span>
+      ),
+    },
+    { key: 'numero_documento', label: 'Documento' },
+    { key: 'email', label: 'Correo' },
+    {
+      key: 'acciones',
+      label: '',
+      align: 'right',
+      render: (r) => (
+        <button
+          className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 transition hover:bg-red-50 hover:text-red-600 disabled:cursor-not-allowed disabled:opacity-50"
+          title="Quitar docente del grupo"
+          aria-label="Quitar docente del grupo"
+          disabled={quitarDocente.isPending}
+          onClick={() => {
+            const id = r.id ?? r.user_id;
+            quitarDocente.mutateAsync({ grupo_id: detail.id, user_id: id })
+              .then(() => toast.success('Docente retirado del grupo'))
+              .catch((e) => toast.error(getErr(e)));
+          }}
+        >
+          <UserMinus className="h-4 w-4" />
+        </button>
+      ),
+    },
+  ];
+
   return (
     <div className="space-y-6">
       <PageHeader
@@ -498,11 +535,7 @@ export default function Grupos() {
             <ErrorState message={getErr(docentesQuery.error)} onRetry={() => docentesQuery.refetch()} />
           ) : (
             <Table
-              columns={[
-                { key: 'nombre', label: 'Docente', render: (r) => <span className="font-medium text-sena-ink">{[r.nombres, r.apellidos].filter(Boolean).join(' ') || r.username || r.email || '—'}</span> },
-                { key: 'numero_documento', label: 'Documento' },
-                { key: 'email', label: 'Correo' },
-              ]}
+              columns={docenteColumns}
               rows={docentesQuery.data || []}
               loading={docentesQuery.isPending}
               emptyTitle="Sin docentes"
