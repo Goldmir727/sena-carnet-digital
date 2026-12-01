@@ -1,4 +1,6 @@
-from fastapi import APIRouter, Depends, Path, Request, status
+from datetime import date
+
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 from core.database import get_db
 from core.security import get_current_user, get_validator_user
@@ -15,11 +17,20 @@ router = APIRouter(prefix="/validate", tags=["Validación QR"])
 @router.get("/access-history/me", response_model=list[AccessHistoryResponse])
 async def access_history(
     limit: int = 30,
+    desde: date | None = Query(None, description="Fecha inicial, inclusive (YYYY-MM-DD)."),
+    hasta: date | None = Query(None, description="Fecha final, inclusive (YYYY-MM-DD)."),
     db: AsyncSession = Depends(get_db),
     current_user: dict = Depends(get_current_user),
 ):
+    if desde is not None and hasta is not None and desde > hasta:
+        raise HTTPException(status_code=400, detail="La fecha inicial no puede ser posterior a la fecha final.")
     service = ValidationService(db)
-    return await service.access_history(current_user["id"], min(max(limit, 1), 100))
+    return await service.access_history(
+        current_user["id"],
+        min(max(limit, 1), 100),
+        desde=desde,
+        hasta=hasta,
+    )
 
 
 @router.post("/qr", response_model=ValidationResponse, status_code=status.HTTP_200_OK)
@@ -31,7 +42,11 @@ async def validate_qr(
 ):
     ubicacion = request.headers.get("X-Ubicacion")
     service = ValidationService(db)
-    return await service.validate_qr(body.qr_token, ubicacion)
+    return await service.validate_qr(
+        body.qr_token,
+        ubicacion,
+        current_user["role_name"],
+    )
 
 
 @router.get("/check/{codigo}", response_model=ValidationResponse, status_code=status.HTTP_200_OK)

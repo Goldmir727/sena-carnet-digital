@@ -2,6 +2,8 @@
 
 A new Flutter project.
 
+Consulta el [Manual de usuario de la aplicación móvil](MANUAL_USUARIO.md) para conocer las funciones disponibles y sus pasos de uso.
+
 ## API
 
 The Android emulator uses `http://10.0.2.2:8000` by default. For a physical device,
@@ -27,6 +29,16 @@ Antes de ejecutar el backend con esta versión, aplica la migración nueva:
 ```powershell
 alembic upgrade head
 ```
+
+## Validador
+
+Las cuentas con rol **Validador**, creadas desde el panel web por coordinación,
+inician sesión normalmente. En la aplicación móvil solo tienen disponible el
+escáner de carnets; no se muestran las secciones de perfil ni historial. Cada
+validación permitida registra el ingreso en `asistencias`, y los usuarios
+consultan esos ingresos junto con las asistencias de clase y eventos en su
+historial, que permite filtrar por fechas. Esta función reutiliza las columnas
+existentes y no requiere una migración nueva.
 
 ## Getting Started
 

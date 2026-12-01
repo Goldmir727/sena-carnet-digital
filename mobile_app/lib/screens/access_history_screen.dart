@@ -17,6 +17,7 @@ class _AccessHistoryScreenState extends State<AccessHistoryScreen> {
   List<AccessRecord> _records = const [];
   bool _loading = true;
   String? _error;
+  DateTimeRange? _dateRange;
 
   @override
   void initState() {
@@ -30,7 +31,10 @@ class _AccessHistoryScreenState extends State<AccessHistoryScreen> {
       _error = null;
     });
     try {
-      final records = await _service.getMine();
+      final records = await _service.getMine(
+        desde: _dateRange?.start,
+        hasta: _dateRange?.end,
+      );
       if (!mounted) return;
       setState(() {
         _records = records;
@@ -40,10 +44,40 @@ class _AccessHistoryScreenState extends State<AccessHistoryScreen> {
       if (!mounted) return;
       setState(() {
         _loading = false;
-        _error = 'No se pudo cargar el historial de accesos.';
+        _error = error.toString().replaceFirst('Exception: ', '');
       });
     }
   }
+
+  Future<void> _selectDateRange() async {
+    final range = await showDateRangePicker(
+      context: context,
+      firstDate: DateTime(2015),
+      lastDate: DateTime.now(),
+      initialDateRange: _dateRange,
+      helpText: 'Filtrar historial por fechas',
+      saveText: 'Aplicar',
+    );
+    if (range == null || !mounted) return;
+    setState(() => _dateRange = range);
+    await _loadHistory();
+  }
+
+  Future<void> _clearDateRange() async {
+    setState(() => _dateRange = null);
+    await _loadHistory();
+  }
+
+  String _dateRangeLabel() {
+    final range = _dateRange;
+    if (range == null) return '';
+    return '${_formatDate(range.start)} – ${_formatDate(range.end)}';
+  }
+
+  String _formatDate(DateTime date) =>
+      '${date.year.toString().padLeft(4, '0')}-'
+      '${date.month.toString().padLeft(2, '0')}-'
+      '${date.day.toString().padLeft(2, '0')}';
 
   @override
   Widget build(BuildContext context) {
@@ -55,6 +89,17 @@ class _AccessHistoryScreenState extends State<AccessHistoryScreen> {
               backgroundColor: const Color(0xFF0A5A39),
               foregroundColor: Colors.white,
               actions: [
+                IconButton(
+                  tooltip: 'Filtrar por fecha',
+                  onPressed: _loading ? null : _selectDateRange,
+                  icon: const Icon(Icons.date_range),
+                ),
+                if (_dateRange != null)
+                  IconButton(
+                    tooltip: 'Quitar filtro de fechas',
+                    onPressed: _loading ? null : _clearDateRange,
+                    icon: const Icon(Icons.filter_alt_off),
+                  ),
                 IconButton(
                   tooltip: 'Actualizar',
                   onPressed: _loading ? null : _loadHistory,
@@ -81,11 +126,39 @@ class _AccessHistoryScreenState extends State<AccessHistoryScreen> {
                     ),
                   ),
                   IconButton(
+                    tooltip: 'Filtrar por fecha',
+                    onPressed: _loading ? null : _selectDateRange,
+                    icon: const Icon(
+                      Icons.date_range,
+                      color: Color(0xFF17212B),
+                    ),
+                  ),
+                  if (_dateRange != null)
+                    IconButton(
+                      tooltip: 'Quitar filtro de fechas',
+                      onPressed: _loading ? null : _clearDateRange,
+                      icon: const Icon(
+                        Icons.filter_alt_off,
+                        color: Color(0xFF17212B),
+                      ),
+                    ),
+                  IconButton(
                     tooltip: 'Actualizar',
                     onPressed: _loading ? null : _loadHistory,
                     icon: const Icon(Icons.refresh, color: Color(0xFF17212B)),
                   ),
                 ],
+              ),
+            ),
+          if (_dateRange != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(18, 8, 18, 0),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  'Fechas: ${_dateRangeLabel()}',
+                  style: TextStyle(color: Colors.grey.shade700, fontSize: 13),
+                ),
               ),
             ),
           Expanded(child: _buildBody()),
@@ -111,9 +184,11 @@ class _AccessHistoryScreenState extends State<AccessHistoryScreen> {
     }
 
     if (_records.isEmpty) {
-      return const _MessageState(
+      return _MessageState(
         icon: Icons.history_toggle_off,
-        message: 'Aún no tienes registros de acceso.',
+        message: _dateRange == null
+            ? 'Aún no tienes registros de acceso.'
+            : 'No tienes registros de acceso en estas fechas.',
       );
     }
 
@@ -140,7 +215,10 @@ class _AccessRecordTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isEntry = record.movement.toLowerCase() == 'entrada';
-    final accent = isEntry ? const Color(0xFF0F7A4D) : const Color(0xFF0A5A39);
+    final isAttendance = record.movement.toLowerCase() == 'asistencia';
+    final accent = isEntry || isAttendance
+        ? const Color(0xFF0F7A4D)
+        : const Color(0xFF0A5A39);
 
     return Container(
       padding: const EdgeInsets.all(16),
@@ -166,7 +244,11 @@ class _AccessRecordTile extends StatelessWidget {
               shape: BoxShape.circle,
             ),
             child: Icon(
-              isEntry ? Icons.login_rounded : Icons.logout_rounded,
+              isEntry
+                  ? Icons.login_rounded
+                  : isAttendance
+                  ? Icons.fact_check_outlined
+                  : Icons.logout_rounded,
               color: accent,
             ),
           ),

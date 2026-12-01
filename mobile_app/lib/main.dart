@@ -11,11 +11,12 @@ import 'screens/carnet_screen.dart';
 import 'screens/home_screen.dart';
 import 'screens/login_screen.dart';
 import 'screens/profile_screen.dart';
+import 'screens/validator_scan_screen.dart';
 import 'widgets/sena_loading.dart';
+
 import 'dart:io';
 
 void main() {
-
   HttpOverrides.global = MyHttpOverrides();
   runApp(
     MultiProvider(
@@ -31,6 +32,13 @@ void main() {
 class MyApp extends StatelessWidget {
   const MyApp({super.key});
 
+  Widget _roleScreen(BuildContext context, Widget screen) {
+    if (context.read<AuthProvider>().user?.role == 'Validador') {
+      return const ValidatorScanScreen();
+    }
+    return screen;
+  }
+
   @override
   Widget build(BuildContext context) {
     return ChangeNotifierProvider(
@@ -43,10 +51,12 @@ class MyApp extends StatelessWidget {
         routes: {
           '/login': (context) => const LoginScreen(),
           '/home': (context) => const HomeScreen(),
-          '/carnet': (context) => const CarnetScreen(),
-          '/attendance': (context) => const AttendanceScreen(),
-          '/access-history': (context) => const AccessHistoryScreen(),
-          '/profile': (context) => const ProfileScreen(),
+          '/carnet': (context) => _roleScreen(context, const CarnetScreen()),
+          '/attendance': (context) =>
+              _roleScreen(context, const AttendanceScreen()),
+          '/access-history': (context) =>
+              _roleScreen(context, const AccessHistoryScreen()),
+          '/profile': (context) => _roleScreen(context, const ProfileScreen()),
           '/loading': (context) => const SenaLoadingScreen(),
         },
         // 2. Agregamos el builder para que el Overlay cubra TODAS las pantallas automáticamente
@@ -101,12 +111,14 @@ class _AuthGateState extends State<AuthGate> {
   }
 }
 
-
 class MyHttpOverrides extends HttpOverrides {
   @override
   HttpClient createHttpClient(SecurityContext? context) {
     return super.createHttpClient(context)
-      ..badCertificateCallback =
-          (X509Certificate cert, String host, int port) => true;
+      ..badCertificateCallback = (
+        X509Certificate cert,
+        String host,
+        int port,
+      ) => true;
   }
 }

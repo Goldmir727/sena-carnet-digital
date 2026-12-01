@@ -1,4 +1,4 @@
-from datetime import datetime, timezone, timedelta
+from datetime import date, datetime, timezone, timedelta
 from fastapi import HTTPException, status
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -9,7 +9,7 @@ from services.qr_service import decode_qr_payload
 # - QR carnet = HMAC stateless (payload timestamp +15min) + set Redis un solo uso,
 #   con intento de persistir si la tabla existe (entornos migrados).
 # - Auditoría = access_logs si existe, si no audit_logs, si no se omite.
-from core.redis_client import sadd, sismember
+from core.redis_client import cache_delete, sadd, sismember
 
 QR_USED_SET = "qr:used"
 QR_USED_TTL = 15 * 60
@@ -19,7 +19,14 @@ class ValidationService:
     def __init__(self, db: AsyncSession) -> None:
         self.db = db
 
-    async def access_history(self, user_id: int, limit: int = 30) -> list[dict]:
+    async def access_history(
+        self,
+        user_id: int,
+        limit: int = 30,
+        *,
+        desde: date | None = None,
+        hasta: date | None = None,
+    ) -> list[dict]:
         center_join = """
             LEFT JOIN LATERAL (
                 SELECT cf.nombre
@@ -31,6 +38,56 @@ class ValidationService:
                 LIMIT 1
             ) center_data ON TRUE
         """
+        hasta_exclusivo = hasta + timedelta(days=1) if hasta is not None else None
+        history = []
+        attendances = await self.db.execute(
+            text("""
+                SELECT a.id, a.user_id, a.time AS timestamp,
+                       CASE
+                           WHEN a.session_id IS NULL AND a.event_id IS NULL THEN 'Entrada'
+                           ELSE 'Asistencia'
+                       END AS movement,
+                       COALESCE(
+                           e.name,
+                           CASE WHEN f.number IS NOT NULL THEN 'Ficha ' || f.number END,
+                           CASE
+                               WHEN a.session_id IS NULL AND a.event_id IS NULL
+                               THEN center_data.nombre
+                           END,
+                           a.observations,
+                           center_data.nombre,
+                           'Centro SENA'
+                       ) AS center
+                FROM asistencias a
+                LEFT JOIN eventos e ON e.id = a.event_id
+                LEFT JOIN sesiones s ON s.id = a.session_id
+                LEFT JOIN fichas f ON f.id = s.ficha_id
+                """ + center_join + """
+                WHERE a.user_id = :user_id
+                  AND (:desde IS NULL OR a.time >= :desde)
+                  AND (:hasta IS NULL OR a.time < :hasta)
+                ORDER BY a.time DESC
+                LIMIT :limit;
+            """),
+            {
+                "user_id": user_id,
+                "desde": desde,
+                "hasta": hasta_exclusivo,
+                "limit": limit,
+            },
+        )
+        for row in attendances.mappings().all():
+            timestamp = row["timestamp"]
+            history.append({
+                "id": row["id"],
+                "user_id": row["user_id"],
+                "movement": row["movement"],
+                "day": timestamp.strftime("%Y-%m-%d"),
+                "time": timestamp.strftime("%H:%M"),
+                "center": row["center"],
+                "timestamp": timestamp,
+            })
+
         try:
             result = await self.db.execute(
                 text(f"""
@@ -38,33 +95,51 @@ class ValidationService:
                            l.ubicacion, center_data.nombre AS center
                     FROM access_logs l
                     {center_join}
-                                        WHERE l.user_id = :user_id
-                                            AND (l.resultado = 'PERMITIDO' OR l.resultado = 'SALIDA')
+                    WHERE l.user_id = :user_id
+                      AND (l.resultado = 'PERMITIDO' OR l.resultado = 'SALIDA')
+                      AND (:desde IS NULL OR l.timestamp >= :desde)
+                      AND (:hasta IS NULL OR l.timestamp < :hasta)
                     ORDER BY l.timestamp DESC
                     LIMIT :limit;
                 """),
-                {"user_id": user_id, "limit": limit},
+                {
+                    "user_id": user_id,
+                    "desde": desde,
+                    "hasta": hasta_exclusivo,
+                    "limit": limit,
+                },
             )
             rows = [dict(row) for row in result.mappings().all()]
         except Exception:
             await self.db.rollback()
-            result = await self.db.execute(
-                text(f"""
-                    SELECT l.id, l.user_id, l.created_at AS timestamp,
-                           l.accion AS resultado, l.detalles,
-                           center_data.nombre AS center
-                    FROM audit_logs l
-                    {center_join}
-                    WHERE l.user_id = :user_id
-                                            AND l.accion IN ('validacion_qr_PERMITIDO', 'validacion_qr_SALIDA')
-                    ORDER BY l.created_at DESC
-                    LIMIT :limit;
-                """),
-                {"user_id": user_id, "limit": limit},
-            )
-            rows = [dict(row) for row in result.mappings().all()]
+            try:
+                result = await self.db.execute(
+                    text(f"""
+                        SELECT l.id, l.user_id, l.created_at AS timestamp,
+                               l.accion AS resultado, l.detalles,
+                               center_data.nombre AS center
+                        FROM audit_logs l
+                        {center_join}
+                        WHERE l.user_id = :user_id
+                          AND l.accion IN ('validacion_qr_PERMITIDO', 'validacion_qr_SALIDA')
+                          AND (:desde IS NULL OR l.created_at >= :desde)
+                          AND (:hasta IS NULL OR l.created_at < :hasta)
+                        ORDER BY l.created_at DESC
+                        LIMIT :limit;
+                    """),
+                    {
+                        "user_id": user_id,
+                        "desde": desde,
+                        "hasta": hasta_exclusivo,
+                        "limit": limit,
+                    },
+                )
+                rows = [dict(row) for row in result.mappings().all()]
+            except Exception:
+                await self.db.rollback()
+                logger.warning("No se pudieron cargar registros históricos de acceso.")
+                rows = []
 
-        history = []
         for row in rows:
             timestamp = row["timestamp"]
             location = row.get("ubicacion")
@@ -80,7 +155,7 @@ class ValidationService:
                 "center": location if location and location.lower() != "none" else row["center"] or "Centro SENA",
                 "timestamp": timestamp,
             })
-        return history
+        return sorted(history, key=lambda record: record["timestamp"], reverse=True)[:limit]
 
     async def _log(self, user_id: int | None, resultado: str, mensaje: str, ubicacion: str | None) -> None:
         now = datetime.now(timezone.utc)
@@ -118,7 +193,47 @@ class ValidationService:
         except Exception:
             return False
 
-    async def _validate_printed_qr(self, qr_token: str, ubicacion: str | None) -> dict:
+    async def _register_center_entry(
+        self,
+        user_id: int,
+        ubicacion: str | None,
+        qr_id: int | None = None,
+    ) -> None:
+        now = datetime.now(timezone.utc)
+        observation = "Acceso al centro de formación"
+        if ubicacion:
+            observation = f"{observation} - {ubicacion}"
+        try:
+            if qr_id is not None:
+                await self.db.execute(
+                    text("UPDATE qr_carnets SET used = TRUE WHERE id = :id;"),
+                    {"id": qr_id},
+                )
+            await self.db.execute(
+                text("""
+                    INSERT INTO asistencias
+                        (session_id, event_id, user_id, status, time, observations)
+                    VALUES (NULL, NULL, :user_id, 'presente', :time, :observations);
+                """),
+                {
+                    "user_id": user_id,
+                    "time": now,
+                    "observations": observation,
+                },
+            )
+            await self.db.commit()
+            await cache_delete("reports:*")
+        except Exception:
+            await self.db.rollback()
+            logger.exception("No se pudo registrar el acceso del usuario en asistencias.")
+            raise HTTPException(
+                status_code=500,
+                detail="No se pudo registrar la asistencia de ingreso.",
+            )
+
+    async def _validate_printed_qr(
+        self, qr_token: str, ubicacion: str | None, role_name: str | None
+    ) -> dict:
         """
         Valida el QR impreso en el carnet físico.
 
@@ -155,7 +270,21 @@ class ValidationService:
                     "usuario": {"nombres": carnet["nombres"], "apellidos": carnet["apellidos"]},
                     "carnet_estado": carnet["estado"]}
 
-        await self._log(carnet["user_id"], "PERMITIDO", "Acceso Permitido (QR impreso)", ubicacion)
+        if role_name == "Validador":
+            await self._register_center_entry(carnet["user_id"], ubicacion)
+            await self._log(
+                carnet["user_id"],
+                "ASISTENCIA_REGISTRADA",
+                "Acceso permitido (QR impreso)",
+                ubicacion,
+            )
+        else:
+            await self._log(
+                carnet["user_id"],
+                "PERMITIDO",
+                "Acceso Permitido (QR impreso)",
+                ubicacion,
+            )
         return {
             "permitido": True,
             "mensaje": "Acceso Permitido",
@@ -170,7 +299,12 @@ class ValidationService:
             "carnet_estado": "Activo",
         }
 
-    async def validate_qr(self, qr_token: str, ubicacion: str | None = None) -> dict:
+    async def validate_qr(
+        self,
+        qr_token: str,
+        ubicacion: str | None = None,
+        role_name: str | None = None,
+    ) -> dict:
         logger.info("Validando token QR")
 
         payload = decode_qr_payload(qr_token)
@@ -180,7 +314,7 @@ class ValidationService:
 
         # QR del carnet impreso: se resuelve por token contra carnets.qr_code.
         if payload.get("user_id") is None:
-            return await self._validate_printed_qr(qr_token, ubicacion)
+            return await self._validate_printed_qr(qr_token, ubicacion, role_name)
 
         user_id = int(payload["user_id"])
 
@@ -189,7 +323,7 @@ class ValidationService:
         qr_table_exists = True
         try:
             qr_row = await self.db.execute(
-                text("SELECT id, user_id, expires_at, used FROM qr_carnets WHERE token = :t;"),
+                text("SELECT id, user_id, expires_at, used FROM qr_carnets WHERE token = :t FOR UPDATE;"),
                 {"t": qr_token},
             )
             qr = qr_row.mappings().first()
@@ -249,15 +383,28 @@ class ValidationService:
                     "carnet_estado": carnet["estado"]}
 
         # Marcar usado
-        if qr_table_exists and qr is not None:
+        if qr_table_exists and qr is not None and role_name != "Validador":
             try:
                 await self.db.execute(text("UPDATE qr_carnets SET used = TRUE WHERE id = :id;"), {"id": qr["id"]})
                 await self.db.commit()
             except Exception:
                 await self.db.rollback()
+        if role_name == "Validador":
+            await self._register_center_entry(
+                user_id,
+                ubicacion,
+                qr_id=qr["id"] if qr_table_exists and qr is not None else None,
+            )
+            await self._log(
+                user_id,
+                "ASISTENCIA_REGISTRADA",
+                "Acceso permitido",
+                ubicacion,
+            )
+        else:
+            await self._log(user_id, "PERMITIDO", "Acceso Permitido", ubicacion)
         _used_qr_tokens_add = sadd(QR_USED_SET, qr_token, ex=QR_USED_TTL)
         await _used_qr_tokens_add
-        await self._log(user_id, "PERMITIDO", "Acceso Permitido", ubicacion)
 
         return {
             "permitido": True,
