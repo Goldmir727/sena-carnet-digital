@@ -22,16 +22,34 @@ class SesionService:
     def __init__(self, db: AsyncSession) -> None:
         self.db = db
 
-    async def _soy_dueno_o_coordinador(self, sesion_id: int, user_id: int, role: str, *, lock: bool = False) -> dict:
+    async def _get_sesion(self, sesion_id: int, *, lock: bool = False) -> dict:
         query = "SELECT * FROM sesiones WHERE id = :id" + (" FOR UPDATE;" if lock else ";")
         res = await self.db.execute(text(query), {"id": sesion_id})
         s = res.mappings().first()
         if not s:
             raise HTTPException(status_code=404, detail="Sesión no encontrada.")
-        s = dict(s)
+        return dict(s)
+
+    async def _soy_dueno_o_coordinador(self, sesion_id: int, user_id: int, role: str, *, lock: bool = False) -> dict:
+        s = await self._get_sesion(sesion_id, lock=lock)
         if role != "Coordinador" and s["instructor_id"] != user_id:
             raise HTTPException(status_code=403, detail="Solo el instructor de la sesión o Coordinador.")
         return s
+
+    async def _sesion_visible(self, sesion_id: int, user_id: int, role: str) -> dict:
+        """Lectura y excusas: dueño, docente de la ficha o Coordinador."""
+        s = await self._get_sesion(sesion_id)
+        if role == "Coordinador":
+            return s
+        if role == "Docente" and (
+            s["instructor_id"] == user_id
+            or await self._docente_asignado(s["ficha_id"], user_id)
+        ):
+            return s
+        raise HTTPException(
+            status_code=403,
+            detail="Solo el instructor de la sesión, un docente asignado a la ficha o Coordinador.",
+        )
 
     async def _docente_asignado(self, ficha_id: int, docente_id: int) -> bool:
         r = await self.db.execute(
@@ -98,7 +116,15 @@ class SesionService:
     async def listar(self, ficha_id: int | None, instructor_id: int, role: str) -> list[dict]:
         conds, params = [], {}
         if role == "Docente":
-            conds.append("s.instructor_id = :me")
+            # Ve las sesiones de las fichas donde es director o instructor,
+            # igual que /asistencia/grupo y /grupos/mis-grupos.
+            conds.append("""
+                s.ficha_id IN (
+                    SELECT f.id FROM fichas f WHERE f.director_id = :me
+                    UNION
+                    SELECT s2.ficha_id FROM sesiones s2 WHERE s2.instructor_id = :me
+                )
+            """)
             params["me"] = instructor_id
         if ficha_id is not None:
             conds.append("s.ficha_id = :f")
@@ -121,7 +147,7 @@ class SesionService:
 
     async def get_by_id(self, sesion_id: int, user_id: int, role: str) -> dict:
         if role == "Docente":
-            await self._soy_dueno_o_coordinador(sesion_id, user_id, role)
+            await self._sesion_visible(sesion_id, user_id, role)
         res = await self.db.execute(
             text("""
                 SELECT s.*, f.number AS ficha_number,
@@ -213,7 +239,7 @@ class SesionService:
 
     async def asistencias_de_sesion(self, sesion_id: int, user_id: int, role: str) -> list[dict]:
         """Registro en vivo: quiénes escanearon esta sesión."""
-        s = await self._soy_dueno_o_coordinador(sesion_id, user_id, role)
+        s = await self._sesion_visible(sesion_id, user_id, role)
         res = await self.db.execute(
             text("""
                 SELECT a.id, a.user_id, a.time AS fecha_hora, a.status AS estado, a.observations AS excusa,
@@ -227,7 +253,7 @@ class SesionService:
         return {"sesion_id": sesion_id, "ficha_id": s["ficha_id"], "total": len(data), "registros": data}
 
     async def justificar(self, sesion_id: int, aprendiz_id: int, motivo: str, user_id: int, role: str) -> dict:
-        s = await self._soy_dueno_o_coordinador(sesion_id, user_id, role)
+        s = await self._sesion_visible(sesion_id, user_id, role)
         if s['status'] != 'realizada':
             raise HTTPException(400, 'Cierra la sesión antes de justificar inasistencias.')
         result = await self.db.execute(text("""

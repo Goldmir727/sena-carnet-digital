@@ -5,8 +5,10 @@ import api from '../api/client';
 import { getErr } from '../lib/errors';
 import Card from './ui/Card';
 import Button from './ui/Button';
+import Modal from './ui/Modal';
 import Select from './ui/Select';
 import Table from './ui/Table';
+import Textarea from './ui/Textarea';
 import ErrorState from './ui/ErrorState';
 
 const labels = { presente: 'Presente', tarde: 'Llegada tarde', ausente: 'Inasistencia sin excusa', justificada: 'Inasistencia con excusa' };
@@ -43,12 +45,38 @@ export default function AttendanceSessions() {
       { key: 'nombre', label: 'Aprendiz', render: (r) => `${r.name} ${r.last_name}` },
       { key: 'estado', label: 'Estado', render: (r) => labels[r.estado] || r.estado },
       { key: 'excusa', label: 'Motivo' },
-      { key: 'acciones', label: '', render: (r) => current?.status === 'realizada' && ['ausente', 'justificada'].includes(r.estado) ? <Button variant="outline" onClick={() => { setEditing(r); setMotivo(r.excusa || ''); }}>Registrar excusa</Button> : null },
+      { key: 'acciones', label: '', render: (r) => current?.status === 'realizada' && ['ausente', 'justificada'].includes(r.estado) ? <Button variant="outline" onClick={() => { setEditing(r); setMotivo(r.excusa || ''); }}>{r.estado === 'justificada' ? 'Editar excusa' : 'Registrar excusa'}</Button> : null },
     ]} />}
-    {editing && <div className="mt-4 space-y-2">
-      <label className="block">Motivo de la excusa de {editing.name}<textarea className="block w-full rounded border p-2" maxLength={1000} value={motivo} onChange={(e) => setMotivo(e.target.value)} /></label>
-      <Button loading={busy} disabled={motivo.trim().length < 3} onClick={() => mutate(() => api.put(`/sesiones/${id}/asistencias/${editing.user_id}/excusa`, { motivo: motivo.trim() }))}>Guardar excusa</Button>
-      <Button variant="ghost" onClick={() => setEditing(null)}>Cancelar</Button>
-    </div>}
+    <Modal
+      open={!!editing}
+      onClose={() => !busy && setEditing(null)}
+      title={editing?.estado === 'justificada' ? 'Editar excusa' : 'Registrar excusa'}
+      description={editing ? `Aprendiz: ${editing.name} ${editing.last_name}` : undefined}
+      footer={
+        <>
+          <Button variant="ghost" disabled={busy} onClick={() => setEditing(null)}>
+            Cancelar
+          </Button>
+          <Button
+            loading={busy}
+            disabled={motivo.trim().length < 3}
+            onClick={() => mutate(() => api.put(`/sesiones/${id}/asistencias/${editing.user_id}/excusa`, { motivo: motivo.trim() }))}
+          >
+            Guardar excusa
+          </Button>
+        </>
+      }
+    >
+      <Textarea
+        label="Motivo de la inasistencia"
+        placeholder="Ej. cita médica, calamidad doméstica…"
+        rows={4}
+        maxLength={1000}
+        value={motivo}
+        onChange={(e) => setMotivo(e.target.value)}
+        hint="Mínimo 3 caracteres."
+        autoFocus
+      />
+    </Modal>
   </Card>;
 }

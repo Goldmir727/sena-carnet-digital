@@ -80,7 +80,7 @@ def test_excuse_only_changes_existing_absence(monkeypatch, found):
     db = AsyncMock()
     db.execute.return_value = result(1 if found else None)
     service = SesionService(db)
-    service._soy_dueno_o_coordinador = AsyncMock(return_value={'status': 'realizada'})
+    service._sesion_visible = AsyncMock(return_value={'status': 'realizada'})
     monkeypatch.setattr('modules.sesiones.sesion_service.cache_delete', AsyncMock())
     call = service.justificar(9, 30, 'Cita médica', 20, 'Docente')
     if found:
@@ -91,6 +91,50 @@ def test_excuse_only_changes_existing_absence(monkeypatch, found):
             asyncio.run(call)
         db.commit.assert_not_awaited()
     assert "status IN ('ausente', 'justificada')" in str(db.execute.await_args.args[0])
+
+
+def test_docente_asignado_a_la_ficha_puede_justificar(monkeypatch):
+    db = AsyncMock()
+    db.execute.side_effect = [
+        result({'id': 9, 'ficha_id': 7, 'instructor_id': 99, 'status': 'realizada'}),
+        result(1),
+        result(1),
+    ]
+    service = SesionService(db)
+    monkeypatch.setattr('modules.sesiones.sesion_service.cache_delete', AsyncMock())
+
+    asyncio.run(service.justificar(9, 30, 'Cita médica', 20, 'Docente'))
+
+    assert db.execute.await_args_list[0].args[1] == {'id': 9}
+    assert db.execute.await_args_list[1].args[1] == {'g': 7, 'd': 20}
+    db.commit.assert_awaited_once()
+
+
+def test_docente_ajeno_a_la_ficha_no_puede_justificar():
+    db = AsyncMock()
+    db.execute.side_effect = [
+        result({'id': 9, 'ficha_id': 7, 'instructor_id': 99, 'status': 'realizada'}),
+        result(None),
+    ]
+    service = SesionService(db)
+
+    with pytest.raises(HTTPException) as exc:
+        asyncio.run(service.justificar(9, 30, 'Cita médica', 20, 'Docente'))
+
+    assert exc.value.status_code == 403
+    db.commit.assert_not_awaited()
+
+
+def test_docente_lista_las_sesiones_de_sus_fichas():
+    db = AsyncMock()
+    res = MagicMock()
+    res.mappings.return_value.all.return_value = []
+    db.execute.return_value = res
+
+    asyncio.run(SesionService(db).listar(None, 20, 'Docente'))
+
+    query = str(db.execute.await_args.args[0])
+    assert 'SELECT s2.ficha_id FROM sesiones s2 WHERE s2.instructor_id = :me' in query
 
 
 def test_reclosing_session_does_not_add_absences(monkeypatch):

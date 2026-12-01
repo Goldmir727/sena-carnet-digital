@@ -86,8 +86,11 @@ class AttendanceService:
             return ""
         params["uid"] = instructor_id
         return """
-            AND (s.instructor_id = :uid
-                 OR s.ficha_id IN (SELECT f.id FROM fichas f WHERE f.director_id = :uid))"""
+            AND s.ficha_id IN (
+                SELECT f.id FROM fichas f WHERE f.director_id = :uid
+                UNION
+                SELECT s2.ficha_id FROM sesiones s2 WHERE s2.instructor_id = :uid
+            )"""
 
     def _filtro_ficha(self, ficha_id: int | None, params: dict) -> str:
         """Restricción opcional por ficha (solo filtra; no amplía el alcance)."""
