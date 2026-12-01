@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { QrCode, UserRound } from 'lucide-react';
+import { useUserPhoto } from '../../hooks/useUserPhoto';
 import {
   CARNET,
   CARNET_COLORS,
@@ -69,8 +70,8 @@ function ClampedText({ top, size, color, weight = 400, lines = 1, lineHeight = 1
   );
 }
 
-function PhotoBox({ foto, alt }) {
-  const src = photoUrl(foto);
+function PhotoBox({ userId, foto, alt }) {
+  const src = useUserPhoto(userId, foto);
   const [failed, setFailed] = useState(false);
   const { x, y, size } = CARNET_LAYOUT.photo;
   const showImage = Boolean(src) && !failed;
@@ -259,7 +260,7 @@ export default function CarnetPreview({ carnet, user, qrUrl }) {
           )}
 
           <PhotoBox
-            key={data.foto_perfil || 'sin-foto'}
+            key={`${data.user_id || ''}-${data.foto_perfil || 'sin-foto'}`} userId={data.user_id}
             foto={data.foto_perfil}
             alt={data.nombres}
           />

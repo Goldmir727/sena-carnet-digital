@@ -32,6 +32,7 @@ import Pagination from '../components/ui/Pagination';
 import { usePagination } from '../hooks/usePagination';
 import Dropdown from '../components/ui/Dropdown';
 import Badge from '../components/ui/Badge';
+import { useUserPhoto } from '../hooks/useUserPhoto';
 import ErrorState from '../components/ui/ErrorState';
 
 const MEDIA_BASE = API_BASE;
@@ -43,12 +44,14 @@ function photoUrl(foto) {
   return `${MEDIA_BASE}/${clean}`;
 }
 
-function Avatar({ initials, size = 'md', src }) {
+function Avatar({ initials, size = 'md', src, userId, foto }) {
+  const authSrc = useUserPhoto(userId, src ? null : foto);
+  const resolvedSrc = src || authSrc;
   const sizes = { md: 'h-10 w-10 text-sm', xl: 'h-20 w-20 text-2xl' };
-  if (src) {
+  if (resolvedSrc) {
     return (
       <img
-        src={src}
+        src={resolvedSrc}
         alt={initials}
         className={`shrink-0 rounded-full bg-sena-green object-cover ring-2 ring-sena-tint-100 ${sizes[size]}`}
       />
@@ -353,7 +356,7 @@ export default function Usuarios() {
         <div className="flex items-center gap-3">
           <Avatar
             size="md"
-            src={photoUrl(r.foto_perfil)}
+            userId={r.id} foto={r.foto_perfil}
             initials={initials(r.nombres || r.name, r.apellidos || r.last_name, r.email || r.username)}
           />
           <div className="min-w-0">
@@ -639,18 +642,7 @@ export default function Usuarios() {
         }
       >
         <div className="flex flex-col items-center gap-4">
-          {previewUrl || photoUrl(photoTarget?.foto_perfil) ? (
-            <img
-              src={previewUrl || photoUrl(photoTarget?.foto_perfil)}
-              alt={initials(photoTarget?.nombres || photoTarget?.name, photoTarget?.apellidos || photoTarget?.last_name, photoTarget?.email)}
-              className="h-24 w-24 rounded-full object-cover shadow-soft ring-4 ring-sena-tint-100"
-            />
-          ) : (
-            <Avatar
-              size="xl"
-              initials={initials(photoTarget?.nombres || photoTarget?.name, photoTarget?.apellidos || photoTarget?.last_name, photoTarget?.email)}
-            />
-          )}
+          <Avatar size="xl" src={previewUrl} userId={photoTarget?.id} foto={photoTarget?.foto_perfil} initials={initials(photoTarget?.nombres || photoTarget?.name, photoTarget?.apellidos || photoTarget?.last_name, photoTarget?.email)} />
           {previewUrl ? (
             <p className="text-xs font-medium text-sena-green-dark">Vista previa de la imagen seleccionada</p>
           ) : null}

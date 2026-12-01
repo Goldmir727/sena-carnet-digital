@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Camera, CheckCircle2, Droplet, Building2, UserCheck } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useUpdateUser, useUploadPhoto } from '../api/users';
-import API_BASE from '../api/base';
+import { useUserPhoto } from '../hooks/useUserPhoto';
 import { getErr } from '../lib/errors';
 import PageHeader from './ui/PageHeader';
 import Card from './ui/Card';
@@ -41,7 +41,8 @@ export default function CompleteProfile({ user }) {
   const [preview, setPreview] = useState(null);
   const [errors, setErrors] = useState({});
 
-  const currentPhoto = preview || photoUrl(user?.foto_perfil);
+  const savedPhoto = useUserPhoto(user?.id, user?.foto_perfil);
+  const currentPhoto = preview || savedPhoto;
   const faltantes = [
     ...(!user?.tipo_sangre && !tipoSangre ? ['Tipo de sangre'] : []),
     ...(!user?.foto_perfil && !file ? ['Foto de perfil'] : []),

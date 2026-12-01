@@ -367,6 +367,12 @@ async def upload_foto(
 
     os.makedirs(settings.UPLOAD_DIR, exist_ok=True)
 
+    # Eliminar fotos previas del usuario (p. ej. distinta extensión) para que GET /foto no sirva una obsoleta.
+    from pathlib import Path as _Path
+    for old_file in _Path(settings.UPLOAD_DIR).glob(f"user_{user_id}.*"):
+        if old_file.is_file():
+            old_file.unlink(missing_ok=True)
+
     filename = f"user_{user_id}{ext}"
     # Ruta relativa con forward slashes: sirve como URL (/uploads/...) y como ruta en disco
     upload_dir_url = settings.UPLOAD_DIR.replace("\\", "/")
@@ -409,7 +415,7 @@ async def get_foto(
             status_code=status.HTTP_404_NOT_FOUND, detail="Foto no encontrada."
         )
     foto_file = foto_files[0]
-    return FileResponse(path=foto_file, media_type="image/*")
+    return FileResponse(path=foto_file)
 
 @router.delete("/{user_id}/foto", status_code=status.HTTP_200_OK)
 async def delete_foto(

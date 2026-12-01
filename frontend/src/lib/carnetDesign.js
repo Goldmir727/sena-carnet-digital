@@ -1,3 +1,5 @@
+import API_BASE from '../api/base';
+
 // Constantes y utilidades compartidas por la vista previa (React) y el PDF
 // (jsPDF). Todas las medidas están en milímetros sobre una tarjeta CR80
 // vertical (53,98 × 85,6 mm), que es el formato físico del carnet.
@@ -45,7 +47,7 @@ export const CARNET_LAYOUT = {
 
 export const LOGO_URL = `${import.meta.env.BASE_URL || '/'}carnet-logo-sena.png`;
 
-const API_BASE = import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000';
+// API_BASE importado arriba desde ../api/base
 
 export function mmToPx(mm) {
   return Number(mm) * CARNET.pxPerMm;
@@ -85,7 +87,7 @@ export function buildCarnetData(carnet = {}, user = {}) {
   const u = user || {};
   return {
     ...c,
-    nombres: u.nombres || u.name || c.nombres || c.usuario_nombre || '',
+    user_id: c.user_id || u.id || null, nombres: u.nombres || u.name || c.nombres || c.usuario_nombre || '',
     apellidos: u.apellidos || u.last_name || c.apellidos || '',
     tipo_documento: u.tipo_documento || u.document_type || c.tipo_documento || '',
     numero_documento:

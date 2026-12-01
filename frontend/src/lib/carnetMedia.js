@@ -62,13 +62,37 @@ function loadImageElement(dataUrl) {
 
 // Recorta la fotografía al centro en un cuadrado y la exporta como JPEG.
 // Se hace en canvas para que jsPDF no deforme imágenes rectangulares.
-async function squarePhotoDataUrl(foto) {
-  const src = photoUrl(foto);
-  if (!src) return null;
+async function fetchUserPhotoBlob(userId, foto) {
+  if (!foto) return null;
+  if (/^(data:|blob:)/i.test(foto)) {
+    const res = await fetch(foto);
+    return res.ok ? res.blob() : null;
+  }
+  const token = getAccessToken();
+  if (userId && token) {
+    const res = await fetch(`${BASE}/users/${userId}/foto`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (res.ok) return res.blob();
+  }
+  const fallback = photoUrl(foto);
+  if (!fallback) return null;
+  const res = await fetch(fallback, token ? { headers: { Authorization: `Bearer ${token}` } } : undefined);
+  return res.ok ? res.blob() : null;
+}
+
+export async function fetchUserPhotoBlobUrl(userId, foto) {
+  const blob = await fetchUserPhotoBlob(userId, foto);
+  return blob ? URL.createObjectURL(blob) : null;
+}
+
+async function squarePhotoDataUrl(userId, foto) {
+  if (!foto && !userId) return null;
+
   try {
-    const res = await fetch(src);
-    if (!res.ok) return null;
-    const dataUrl = await blobToDataUrl(await res.blob());
+    const blob = await fetchUserPhotoBlob(userId, foto || (userId ? 'foto' : null));
+    if (!blob) return null;
+    const dataUrl = await blobToDataUrl(blob);
     const img = await loadImageElement(dataUrl);
     const width = img.naturalWidth || img.width;
     const height = img.naturalHeight || img.height;
@@ -175,7 +199,7 @@ export async function downloadCarnetPdf(carnet) {
     fetchQrDataUrl(carnet.id).catch(() => {
       throw new Error('No se pudo cargar el código QR permanente del carnet.');
     }),
-    squarePhotoDataUrl(data.foto_perfil),
+    squarePhotoDataUrl(carnet.user_id || data.user_id, data.foto_perfil),
     fetchLogoDataUrl(),
   ]);
 
