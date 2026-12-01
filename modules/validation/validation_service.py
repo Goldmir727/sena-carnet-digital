@@ -64,8 +64,14 @@ class ValidationService:
                 LEFT JOIN fichas f ON f.id = s.ficha_id
                 """ + center_join + """
                 WHERE a.user_id = :user_id
-                  AND (:desde IS NULL OR a.time >= :desde)
-                  AND (:hasta IS NULL OR a.time < :hasta)
+                  AND (
+                      CAST(:desde AS timestamptz) IS NULL
+                      OR a.time >= CAST(:desde AS timestamptz)
+                  )
+                  AND (
+                      CAST(:hasta AS timestamptz) IS NULL
+                      OR a.time < CAST(:hasta AS timestamptz)
+                  )
                 ORDER BY a.time DESC
                 LIMIT :limit;
             """),
@@ -97,8 +103,14 @@ class ValidationService:
                     {center_join}
                     WHERE l.user_id = :user_id
                       AND (l.resultado = 'PERMITIDO' OR l.resultado = 'SALIDA')
-                      AND (:desde IS NULL OR l.timestamp >= :desde)
-                      AND (:hasta IS NULL OR l.timestamp < :hasta)
+                      AND (
+                          CAST(:desde AS timestamptz) IS NULL
+                          OR l.timestamp >= CAST(:desde AS timestamptz)
+                      )
+                      AND (
+                          CAST(:hasta AS timestamptz) IS NULL
+                          OR l.timestamp < CAST(:hasta AS timestamptz)
+                      )
                     ORDER BY l.timestamp DESC
                     LIMIT :limit;
                 """),
@@ -122,8 +134,14 @@ class ValidationService:
                         {center_join}
                         WHERE l.user_id = :user_id
                           AND l.accion IN ('validacion_qr_PERMITIDO', 'validacion_qr_SALIDA')
-                          AND (:desde IS NULL OR l.created_at >= :desde)
-                          AND (:hasta IS NULL OR l.created_at < :hasta)
+                          AND (
+                              CAST(:desde AS timestamptz) IS NULL
+                              OR l.created_at >= CAST(:desde AS timestamptz)
+                          )
+                          AND (
+                              CAST(:hasta AS timestamptz) IS NULL
+                              OR l.created_at < CAST(:hasta AS timestamptz)
+                          )
                         ORDER BY l.created_at DESC
                         LIMIT :limit;
                     """),

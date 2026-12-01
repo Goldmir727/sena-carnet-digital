@@ -96,3 +96,19 @@ def test_access_history_combines_class_event_and_center_attendance_by_date():
     assert db.calls[0][1]["desde"] == date(2026, 11, 30)
     assert db.calls[0][1]["hasta"] == date(2026, 12, 1)
     assert db.calls[1][1]["desde"] == date(2026, 11, 30)
+
+
+def test_access_history_casts_optional_dates_for_asyncpg():
+    # asyncpg no puede inferir el tipo de un parámetro NULL en "IS NULL";
+    # sin el CAST, el historial sin filtros falla con AmbiguousParameterError.
+    db = _HistoryDB([])
+    service = ValidationService(db)
+
+    asyncio.run(service.access_history(42))
+
+    assert db.calls
+    for sql, _ in db.calls:
+        assert ":desde IS NULL" not in sql
+        assert ":hasta IS NULL" not in sql
+        assert "CAST(:desde AS timestamptz)" in sql
+        assert "CAST(:hasta AS timestamptz)" in sql
