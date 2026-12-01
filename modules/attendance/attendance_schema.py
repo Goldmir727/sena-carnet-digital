@@ -4,6 +4,7 @@ from datetime import date, datetime, time
 
 
 class AttendanceResponse(BaseModel):
+    estado: Optional[str] = None
     id: int
     user_id: int
     fecha_hora: datetime
@@ -18,7 +19,7 @@ class AttendanceDetailResponse(AttendanceResponse):
 
 
 class LateArrivalResponse(BaseModel):
-    """Llegada tarde: asistencia registrada después del inicio programado."""
+    """Llegada tarde: registro creado al escanear el QR de tardanzas."""
 
     id: int
     user_id: int
@@ -38,8 +39,12 @@ class LateArrivalResponse(BaseModel):
 
 
 class AbsenceResponse(BaseModel):
-    """Inasistencia: matrícula activa, sesión finalizada y sin registro."""
+    """Inasistencia registrada al cerrar la sesión."""
 
+    estado: Optional[str] = None
+    excusa: Optional[str] = None
+
+    id: Optional[int] = None
     session_id: int
     user_id: int
     grupo_id: int

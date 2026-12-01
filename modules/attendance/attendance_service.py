@@ -15,9 +15,10 @@ class AttendanceService:
                    (u.name || ' ' || u.last_name) AS usuario_nombre,
                    u.document AS usuario_documento,
                    u.name AS nombres, u.last_name AS apellidos,
-                   u.document AS numero_documento
+                    u.document AS numero_documento, a.status AS estado
             FROM asistencias a
             JOIN users u ON u.id = a.user_id
+            WHERE a.status IN ('presente', 'tarde')
             ORDER BY a.time DESC
             LIMIT :limit OFFSET :offset;
         """)
@@ -30,10 +31,11 @@ class AttendanceService:
                    (u.name || ' ' || u.last_name) AS usuario_nombre,
                    u.document AS usuario_documento,
                    u.name AS nombres, u.last_name AS apellidos,
-                   u.document AS numero_documento
+                    u.document AS numero_documento, a.status AS estado
             FROM asistencias a
             JOIN users u ON u.id = a.user_id
             WHERE a.user_id = :user_id
+              AND a.status IN ('presente', 'tarde')
             ORDER BY a.time DESC
             LIMIT :limit;
         """)
@@ -46,28 +48,29 @@ class AttendanceService:
                    (u.name || ' ' || u.last_name) AS usuario_nombre,
                    u.document AS usuario_documento,
                    u.name AS nombres, u.last_name AS apellidos,
-                   u.document AS numero_documento
+                    u.document AS numero_documento, a.status AS estado
             FROM asistencias a
             JOIN users u ON u.id = a.user_id
             WHERE a.time BETWEEN :desde AND :hasta
+              AND a.status IN ('presente', 'tarde')
             ORDER BY a.time DESC;
         """)
         result = await self.db.execute(query, {"desde": desde, "hasta": hasta})
         return [dict(row) for row in result.mappings().all()]
 
     async def get_stats(self) -> dict:
-        total = await self.db.execute(text("SELECT COUNT(*) as count FROM asistencias;"))
+        total = await self.db.execute(text("SELECT COUNT(*) as count FROM asistencias WHERE status IN ('presente', 'tarde');"))
         total_count = total.mappings().first()["count"]
 
         today_start = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
         today = await self.db.execute(
-            text("SELECT COUNT(*) as count FROM asistencias WHERE time >= :start;"),
+            text("SELECT COUNT(*) as count FROM asistencias WHERE time >= :start AND status IN ('presente', 'tarde');"),
             {"start": today_start}
         )
         today_count = today.mappings().first()["count"]
 
         unique = await self.db.execute(
-            text("SELECT COUNT(DISTINCT user_id) as count FROM asistencias;")
+            text("SELECT COUNT(DISTINCT user_id) as count FROM asistencias WHERE status IN ('presente', 'tarde');")
         )
         unique_count = unique.mappings().first()["count"]
 
@@ -114,11 +117,10 @@ class AttendanceService:
         instructor_id: int | None = None,
         ficha_id: int | None = None,
     ) -> list[dict]:
-        """Llegadas tarde: asistencia registrada después del inicio programado.
+        """Llegadas tarde: registros cuyo estado es 'tarde'.
 
-        Requiere start_time en la sesión y que la llegada corresponda a la fecha
-        de la sesión. El proyecto no tiene tolerancia configurada: cualquier
-        llegada posterior al inicio programado cuenta como tarde.
+        El estado se asigna al escanear el QR de tardanzas; no depende de una
+        tolerancia horaria ni de la hora de inicio de la sesión.
         """
         params: dict = {"limit": limit}
         scope = self._scope_instructor(instructor_id, params)
@@ -130,14 +132,12 @@ class AttendanceService:
                    f.number AS grupo_nombre,
                    (u.name || ' ' || u.last_name) AS usuario_nombre,
                    u.name AS nombres, u.last_name AS apellidos,
-                   u.document AS usuario_documento
+                    u.document AS usuario_documento, a.status AS estado, a.observations AS excusa
             FROM asistencias a
             JOIN sesiones s ON s.id = a.session_id
             JOIN fichas f ON f.id = s.ficha_id
             JOIN users u ON u.id = a.user_id
-            WHERE s.start_time IS NOT NULL
-              AND DATE(a.time) = s.session_date
-              AND a.time::time > s.start_time
+            WHERE a.status = 'tarde'
               {scope}
               {filtro}
             ORDER BY a.time DESC
@@ -163,17 +163,17 @@ class AttendanceService:
         instructor_id: int | None = None,
         ficha_id: int | None = None,
     ) -> list[dict]:
-        """Inasistencias: aprendiz con matrícula activa en la ficha, sesión cuyo
-        periodo ya terminó (día anterior, o de hoy marcada 'realizada') y sin
-        registro de asistencia para esa sesión. Solo lectura; no inventa datos.
+        """Inasistencias: registro explícito creado al cerrar la sesión.
+
+        El docente puede cambiar 'ausente' a 'justificada' y guardar el motivo.
         """
         params: dict = {"limit": limit}
         scope = self._scope_instructor(instructor_id, params)
         filtro = self._filtro_ficha(ficha_id, params)
         query = text(f"""
-            SELECT s.id AS session_id, s.session_date AS fecha_sesion,
+            SELECT a.id AS id, s.id AS session_id, s.session_date AS fecha_sesion,
                    s.start_time AS inicio, s.end_time AS fin,
-                   s.status AS estado_sesion,
+                    s.status AS estado_sesion, a.status AS estado, a.observations AS excusa,
                    s.ficha_id AS grupo_id, f.number AS grupo_nombre,
                    p.name AS programa_nombre,
                    u.id AS user_id, u.name AS nombres, u.last_name AS apellidos,
@@ -183,10 +183,9 @@ class AttendanceService:
             JOIN programa_formacion p ON p.id = f.programa_id
             JOIN matriculas m ON m.ficha_id = s.ficha_id AND m.status = 'activa'
             JOIN users u ON u.id = m.user_id
-            LEFT JOIN asistencias a ON a.session_id = s.id AND a.user_id = m.user_id
-            WHERE a.id IS NULL
-              AND (s.session_date < CURRENT_DATE
-                   OR (s.session_date = CURRENT_DATE AND s.status = 'realizada'))
+            JOIN asistencias a ON a.session_id = s.id AND a.user_id = m.user_id
+            WHERE a.status IN ('ausente', 'justificada')
+              AND s.status = 'realizada'
               {scope}
               {filtro}
             ORDER BY s.session_date DESC, s.start_time DESC, u.last_name ASC

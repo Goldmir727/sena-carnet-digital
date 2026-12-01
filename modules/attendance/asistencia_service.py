@@ -5,6 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from core.logger import logger
 from core.redis_client import cache_delete
 from services.qr_service import decode_qr_payload
+from services.class_attendance import attendance_status
 
 
 class AsistenciaService:
@@ -34,21 +35,20 @@ class AsistenciaService:
                 detail="Solo los aprendices pueden registrar asistencia de clase.",
             )
 
+        late = payload.get("phase") == "tarde"
+        original = payload.get("original") if late else qr_token
+        if not isinstance(original, str):
+            raise HTTPException(400, "QR de clase inválido.")
         ses = await self.db.execute(
-            text("SELECT id, ficha_id, instructor_id, qr_expires_at, status FROM sesiones WHERE qr_token = :t;"),
-            {"t": qr_token},
+            text("SELECT id, ficha_id, instructor_id, qr_expires_at, status FROM sesiones WHERE qr_token = :t FOR UPDATE;"),
+            {"t": original},
         )
         s = ses.mappings().first()
         if not s:
             raise HTTPException(status_code=404, detail="Sesión QR no encontrada.")
         if s["status"] != "en_curso":
             raise HTTPException(status_code=400, detail="La sesión de asistencia está cerrada.")
-        exp = s["qr_expires_at"]
-        if exp is not None:
-            if exp.tzinfo is None:
-                exp = exp.replace(tzinfo=timezone.utc)
-            if datetime.now(timezone.utc) > exp:
-                raise HTTPException(status_code=400, detail="QR de clase expirado (15 min).")
+        attendance = attendance_status(s["qr_expires_at"], late)
 
         ficha_id = s["ficha_id"]
         session_id = s["id"]
@@ -72,10 +72,10 @@ class AsistenciaService:
             res = await self.db.execute(
                 text(
                     "INSERT INTO asistencias (user_id, session_id, status, time) "
-                    "VALUES (:u, :s, 'presente', :t) "
+                    "VALUES (:u, :s, :status, :t) "
                     "RETURNING id, user_id, session_id, time;"
                 ),
-                {"u": user_id, "s": session_id, "t": now},
+                {"u": user_id, "s": session_id, "t": now, "status": attendance},
             )
             await self.db.commit()
             await cache_delete("reports:*")
@@ -85,6 +85,7 @@ class AsistenciaService:
                 "id": row["id"],
                 "user_id": row["user_id"],
                 "grupo_id": ficha_id,
+                "estado": attendance,
                 "qr_clase_id": row["session_id"],
                 "fecha_hora": row["time"],
             }
@@ -173,20 +174,22 @@ class AsistenciaService:
                 raise HTTPException(status_code=400, detail="Fecha inválida, use YYYY-MM-DD.")
             q = text(
                 "SELECT a.id, a.user_id, s.ficha_id AS grupo_id, a.session_id AS qr_clase_id, "
-                "a.time AS fecha_hora, u.name, u.last_name, u.document "
+                "s.session_date AS fecha_sesion, s.status AS estado_sesion, "
+                "a.time AS fecha_hora, a.status AS estado, a.observations AS excusa, u.name, u.last_name, u.document "
                 "FROM asistencias a JOIN sesiones s ON s.id = a.session_id "
                 "JOIN users u ON u.id = a.user_id "
-                "WHERE s.ficha_id = :g AND DATE(a.time) = :f ORDER BY a.time DESC;"
+                "WHERE s.ficha_id = :g AND s.session_date = :f ORDER BY a.time DESC;"
             )
             res = await self.db.execute(q, {"g": grupo_id, "f": base})
         else:
             res = await self.db.execute(
                 text(
                     "SELECT a.id, a.user_id, s.ficha_id AS grupo_id, a.session_id AS qr_clase_id, "
-                    "a.time AS fecha_hora, u.name, u.last_name, u.document "
+                    "s.session_date AS fecha_sesion, s.status AS estado_sesion, "
+                    "a.time AS fecha_hora, a.status AS estado, a.observations AS excusa, u.name, u.last_name, u.document "
                     "FROM asistencias a JOIN sesiones s ON s.id = a.session_id "
                     "JOIN users u ON u.id = a.user_id "
-                    "WHERE s.ficha_id = :g ORDER BY a.time DESC LIMIT 500;"
+                    "WHERE s.ficha_id = :g ORDER BY s.session_date DESC, a.time DESC LIMIT 500;"
                 ),
                 {"g": grupo_id},
             )
@@ -202,7 +205,7 @@ class AsistenciaService:
             text(
                 "SELECT COUNT(DISTINCT a.user_id) AS c FROM asistencias a "
                 "JOIN sesiones s ON s.id = a.session_id "
-                "WHERE s.ficha_id = :g AND DATE(a.time) = CURRENT_DATE;"
+                "WHERE s.ficha_id = :g AND DATE(a.time) = CURRENT_DATE AND a.status IN ('presente', 'tarde');"
             ),
             {"g": grupo_id},
         )

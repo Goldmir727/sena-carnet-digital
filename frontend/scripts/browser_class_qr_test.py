@@ -16,7 +16,7 @@ with sync_playwright() as p:
     context.add_init_script(f"localStorage.setItem('access_token', 'e30.{encoded}.test');")
     state = {'active': None, 'posts': 0, 'failure': False}
     qr = {'sesion_id': 9, 'grupo_id': 7, 'grupo': '3171944', 'docente': 'Docente Prueba',
-          'qr_token': 'QR-ORIGINAL', 'expires_at': datetime.fromtimestamp(time.time() + 600, timezone.utc).isoformat()}
+          'qr_token': 'QR-ORIGINAL', 'late_qr_token': 'QR-TARDE', 'expires_at': datetime.fromtimestamp(time.time() + 600, timezone.utc).isoformat()}
     png = base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aWqkAAAAASUVORK5CYII=')
 
     def route_request(route):
@@ -58,6 +58,14 @@ with sync_playwright() as p:
     expect(page.get_by_role('img', name='QR de clase', exact=True)).to_be_visible()
     assert state['posts'] == 1
     assert state['active']['expires_at'] == expiry
+
+    # Avanzar el reloj de la página: cambia de QR sin crear otra sesión.
+    page.clock.install()
+    page.clock.fast_forward(601000)
+    expect(page.get_by_text('QR-TARDE', exact=True)).to_be_visible()
+    expect(page.get_by_text('Llegadas tarde · hasta el cierre', exact=True)).to_be_visible()
+    expect(page.get_by_role('img', name='QR de clase', exact=True)).to_be_visible()
+    assert state['posts'] == 1
 
     state['active'] = None  # Servidor excluye sesiones cerradas/vencidas.
     page.reload()

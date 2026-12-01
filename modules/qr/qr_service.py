@@ -93,7 +93,7 @@ class QRService:
                 WHERE s.instructor_id = :docente_id
                   AND s.status = 'en_curso'
                   AND s.qr_token IS NOT NULL
-                  AND s.qr_expires_at > NOW()
+                  AND s.qr_expires_at IS NOT NULL
             """ + (" AND s.ficha_id = :grupo_id" if grupo_id is not None else "") + " ORDER BY s.id DESC LIMIT 1;"),
             {"docente_id": docente_id, **({"grupo_id": grupo_id} if grupo_id is not None else {})},
         )
@@ -101,10 +101,18 @@ class QRService:
         if row is None:
             return None
         data = dict(row)
-        data["expires_at"] = data["expires_at"].isoformat()
+        expires_at = data["expires_at"]
+        if expires_at.tzinfo is None:
+            expires_at = expires_at.replace(tzinfo=timezone.utc)
+        data["expires_at"] = expires_at.isoformat()
+        from services.class_attendance import late_token
+        data["late_qr_token"] = late_token(data["qr_token"])
         return data
 
     async def generate_qr_clase(self, docente_id: int, grupo_id: int) -> dict:
+        active = await self.get_active_class_qr(docente_id, grupo_id)
+        if active:
+            return active
         # base.sql: grupos=fichas, QR clase=sesiones.qr_token/qr_expires_at
         ficha = await self.db.execute(
             text("SELECT id, number FROM fichas WHERE id = :gid;"),
@@ -131,8 +139,10 @@ class QRService:
         )
         docente_row = docente.mappings().first()
 
+        from services.class_attendance import CLASS_QR_MINUTES
+
         now = datetime.now(timezone.utc)
-        expires_at = now + timedelta(minutes=settings.QR_CLASE_EXPIRE_MINUTES)
+        expires_at = now + timedelta(minutes=CLASS_QR_MINUTES)
 
         payload = json.dumps({"type": "clase", "docente_id": docente_id, "grupo_id": grupo_id, "timestamp": now.isoformat()}).encode("utf-8")
         signature = hmac.new(settings.QR_SECRET.encode(), payload, hashlib.sha256).hexdigest()
@@ -141,7 +151,7 @@ class QRService:
         # Crear la sesión de clase con el QR (base.sql.sesiones)
         hoy = date.today()
         start_t = now.time().replace(microsecond=0)
-        end_dt = now + timedelta(minutes=settings.QR_CLASE_EXPIRE_MINUTES)
+        end_dt = now + timedelta(minutes=CLASS_QR_MINUTES)
         end_t = end_dt.time().replace(microsecond=0)
         session = await self.db.execute(
             text("""
@@ -155,9 +165,11 @@ class QRService:
         await self.db.commit()
 
         docente_nombre = f"{docente_row['name']} {docente_row['last_name']}" if docente_row else ""
+        from services.class_attendance import late_token
 
         return {
             "sesion_id": session_id,
+            "late_qr_token": late_token(token),
             "grupo_id": grupo_id,
             "qr_token": token,
             "expires_at": expires_at.isoformat(),

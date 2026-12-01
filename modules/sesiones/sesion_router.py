@@ -4,7 +4,7 @@ from core.database import get_db
 from core.security import get_coordinador_user, get_current_user, get_docente_user
 from modules.sesiones.sesion_schema import SesionCreate, SesionQRResponse, SesionResponse, SesionUpdate
 from modules.sesiones.sesion_service import SesionService
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 router = APIRouter(prefix="/sesiones", tags=["Sesiones"])
 
@@ -15,6 +15,20 @@ def _rol(user: dict) -> str:
 
 class RegistroManualRequest(BaseModel):
     user_id: int
+
+
+class ExcusaRequest(BaseModel):
+    motivo: str = Field(min_length=3, max_length=1000, pattern=r"\S.*\S")
+
+
+@router.put('/{sesion_id}/asistencias/{aprendiz_id}/excusa')
+async def justificar_inasistencia(sesion_id: int, aprendiz_id: int, body: ExcusaRequest,
+                                 db: AsyncSession = Depends(get_db),
+                                 current_user: dict = Depends(get_current_user)):
+    from fastapi import HTTPException
+    if _rol(current_user) not in ('Docente', 'Coordinador'):
+        raise HTTPException(403, 'Solo Docente o Coordinador.')
+    return await SesionService(db).justificar(sesion_id, aprendiz_id, body.motivo, current_user['id'], _rol(current_user))
 
 
 @router.get("/", response_model=list[SesionResponse])

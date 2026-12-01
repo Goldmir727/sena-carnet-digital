@@ -157,6 +157,144 @@ class _RegistrosAsistenciaPageState extends State<RegistrosAsistenciaPage> {
     return completo;
   }
 
+  String estadoTexto(dynamic estado) {
+    switch (estado?.toString()) {
+      case 'tarde':
+        return 'Llegada tarde';
+      case 'ausente':
+        return 'Inasistencia sin excusa';
+      case 'justificada':
+        return 'Inasistencia con excusa';
+      default:
+        return 'Presente';
+    }
+  }
+
+  Color estadoColor(dynamic estado) {
+    switch (estado?.toString()) {
+      case 'tarde':
+        return const Color(0xFFB26A00);
+      case 'ausente':
+        return const Color(0xFFB3261E);
+      case 'justificada':
+        return const Color(0xFF1D4ED8);
+      default:
+        return const Color(0xFF0A5A39);
+    }
+  }
+
+  Color estadoFondo(dynamic estado) {
+    switch (estado?.toString()) {
+      case 'tarde':
+        return const Color(0xFFFFF4E0);
+      case 'ausente':
+        return const Color(0xFFFDECEA);
+      case 'justificada':
+        return const Color(0xFFEAF0FF);
+      default:
+        return const Color(0xFFE8F5EE);
+    }
+  }
+
+  Widget _estadoBadge(dynamic estado) {
+    final color = estadoColor(estado);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: estadoFondo(estado),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Text(
+        estadoTexto(estado),
+        style: TextStyle(
+          fontSize: 12,
+          fontWeight: FontWeight.w600,
+          color: color,
+        ),
+      ),
+    );
+  }
+
+  Future<void> _registrarExcusa(Map<String, dynamic> asistencia) async {
+    final sessionId = _toInt(asistencia['qr_clase_id']);
+    final userId = _toInt(asistencia['user_id']);
+    if (sessionId <= 0 || userId <= 0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('No se pudo identificar la sesión.')),
+      );
+      return;
+    }
+
+    final controller = TextEditingController(
+      text: asistencia['excusa']?.toString() ?? '',
+    );
+    String? error;
+
+    final motivo = await showDialog<String>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: Text(
+            asistencia['estado'] == 'justificada'
+                ? 'Editar excusa'
+                : 'Registrar excusa',
+          ),
+          content: TextField(
+            controller: controller,
+            autofocus: true,
+            maxLength: 1000,
+            maxLines: 3,
+            decoration: InputDecoration(
+              labelText: 'Motivo de la inasistencia',
+              hintText: 'Ej. cita médica, calamidad doméstica…',
+              errorText: error,
+              border: const OutlineInputBorder(),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Cancelar'),
+            ),
+            ElevatedButton(
+              onPressed: () {
+                final value = controller.text.trim();
+                if (value.length < 3) {
+                  setDialogState(() {
+                    error = 'Escribe un motivo de al menos 3 caracteres.';
+                  });
+                  return;
+                }
+                Navigator.pop(context, value);
+              },
+              child: const Text('Guardar'),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    if (motivo == null) return;
+
+    try {
+      await _attendanceService.justifyAbsence(
+        sessionId: sessionId,
+        userId: userId,
+        motivo: motivo,
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Excusa registrada correctamente.')),
+      );
+      await cargarDatos();
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -192,7 +330,7 @@ class _RegistrosAsistenciaPageState extends State<RegistrosAsistenciaPage> {
               const SizedBox(height: 6),
 
               const Text(
-                'Consulta qué aprendices registraron su asistencia y cuándo.',
+                'Consulta asistencias, llegadas tarde e inasistencias del grupo.',
                 style: TextStyle(fontSize: 15, color: Color(0xFF44525F)),
               ),
 
@@ -221,7 +359,7 @@ class _RegistrosAsistenciaPageState extends State<RegistrosAsistenciaPage> {
                         ),
                         const SizedBox(height: 12),
                         _tarjetaEstadistica(
-                          'Ausentes',
+                          'Sin asistencia hoy',
                           ausentesHoy.toString(),
                           Icons.cancel,
                         ),
@@ -249,7 +387,7 @@ class _RegistrosAsistenciaPageState extends State<RegistrosAsistenciaPage> {
                       const SizedBox(width: 15),
                       Expanded(
                         child: _tarjetaEstadistica(
-                          'Ausentes',
+                          'Sin asistencia hoy',
                           ausentesHoy.toString(),
                           Icons.cancel,
                         ),
@@ -385,7 +523,7 @@ class _RegistrosAsistenciaPageState extends State<RegistrosAsistenciaPage> {
               // TÍTULO REGISTROS
               // =========================
               const Text(
-                'Aprendices que registraron asistencia',
+                'Registros de asistencia',
                 style: TextStyle(
                   fontSize: 20,
                   fontWeight: FontWeight.bold,
@@ -482,7 +620,7 @@ class _RegistrosAsistenciaPageState extends State<RegistrosAsistenciaPage> {
                       SizedBox(height: 12),
 
                       Text(
-                        'Aún no hay aprendices con asistencia registrada.',
+                        'Aún no hay registros de asistencia.',
                         style: TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.w600,
@@ -493,7 +631,7 @@ class _RegistrosAsistenciaPageState extends State<RegistrosAsistenciaPage> {
                       SizedBox(height: 5),
 
                       Text(
-                        'Cuando un aprendiz registre su asistencia, aparecerá aquí.',
+                        'Cuando los aprendices escaneen el QR, o al cerrar una sesión, aparecerán aquí.',
                         textAlign: TextAlign.center,
                         style: TextStyle(
                           fontSize: 14,
@@ -518,6 +656,14 @@ class _RegistrosAsistenciaPageState extends State<RegistrosAsistenciaPage> {
                         asistencia['document']?.toString() ?? 'Sin documento';
 
                     final fechaHora = asistencia['fecha_hora'];
+                    final estado = (asistencia['estado'] ?? 'presente')
+                        .toString();
+                    final excusa = asistencia['excusa']?.toString();
+                    final esAusencia =
+                        estado == 'ausente' || estado == 'justificada';
+                    final fechaMostrar = esAusencia
+                        ? asistencia['fecha_sesion']
+                        : fechaHora;
 
                     return Container(
                       width: double.infinity,
@@ -578,7 +724,14 @@ class _RegistrosAsistenciaPageState extends State<RegistrosAsistenciaPage> {
                                   ),
                                 ),
 
-                                const SizedBox(height: 8),
+                                const SizedBox(height: 10),
+
+                                Align(
+                                  alignment: Alignment.centerLeft,
+                                  child: _estadoBadge(estado),
+                                ),
+
+                                const SizedBox(height: 10),
 
                                 Row(
                                   children: [
@@ -591,53 +744,67 @@ class _RegistrosAsistenciaPageState extends State<RegistrosAsistenciaPage> {
                                     const SizedBox(width: 5),
 
                                     Text(
-                                      formatearFecha(fechaHora),
+                                      esAusencia
+                                          ? 'Sesión: ${formatearFecha(fechaMostrar)}'
+                                          : formatearFecha(fechaMostrar),
                                       style: const TextStyle(
                                         fontSize: 13,
                                         color: Color(0xFF44525F),
                                       ),
                                     ),
 
-                                    const SizedBox(width: 15),
+                                    if (!esAusencia) ...[
+                                      const SizedBox(width: 15),
 
-                                    const Icon(
-                                      Icons.access_time,
-                                      size: 15,
-                                      color: Color(0xFF44525F),
-                                    ),
-
-                                    const SizedBox(width: 5),
-
-                                    Text(
-                                      formatearHora(fechaHora),
-                                      style: const TextStyle(
-                                        fontSize: 13,
+                                      const Icon(
+                                        Icons.access_time,
+                                        size: 15,
                                         color: Color(0xFF44525F),
                                       ),
-                                    ),
+
+                                      const SizedBox(width: 5),
+
+                                      Text(
+                                        formatearHora(fechaHora),
+                                        style: const TextStyle(
+                                          fontSize: 13,
+                                          color: Color(0xFF44525F),
+                                        ),
+                                      ),
+                                    ],
                                   ],
                                 ),
-                              ],
-                            ),
-                          ),
 
-                          // Estado
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 6,
-                            ),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFFE8F5EE),
-                              borderRadius: BorderRadius.circular(20),
-                            ),
-                            child: const Text(
-                              'Presente',
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                                color: Color(0xFF0A5A39),
-                              ),
+                                if (excusa != null && excusa.isNotEmpty) ...[
+                                  const SizedBox(height: 8),
+                                  Text(
+                                    'Motivo: $excusa',
+                                    style: const TextStyle(
+                                      fontSize: 13,
+                                      color: Color(0xFF44525F),
+                                    ),
+                                  ),
+                                ],
+
+                                if (esAusencia) ...[
+                                  const SizedBox(height: 6),
+                                  TextButton.icon(
+                                    onPressed: () =>
+                                        _registrarExcusa(asistencia),
+                                    icon: const Icon(Icons.edit_note, size: 18),
+                                    label: Text(
+                                      estado == 'justificada'
+                                          ? 'Editar excusa'
+                                          : 'Registrar excusa',
+                                    ),
+                                    style: TextButton.styleFrom(
+                                      padding: EdgeInsets.zero,
+                                      alignment: Alignment.centerLeft,
+                                      foregroundColor: const Color(0xFF0F7A4D),
+                                    ),
+                                  ),
+                                ],
+                              ],
                             ),
                           ),
                         ],

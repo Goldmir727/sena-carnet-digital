@@ -42,6 +42,7 @@ class SesionResponse(BaseModel):
 
 
 class SesionQRResponse(BaseModel):
+    late_qr_token: str | None = None
     sesion_id: int
     qr_token: str
     expires_at: str

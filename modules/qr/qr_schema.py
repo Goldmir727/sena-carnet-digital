@@ -12,6 +12,7 @@ class QRClaseRequest(BaseModel):
 
 
 class QRClaseResponse(BaseModel):
+    late_qr_token: str | None = None
     grupo_id: int
     sesion_id: int
     qr_token: str

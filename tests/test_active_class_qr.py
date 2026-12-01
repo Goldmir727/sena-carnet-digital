@@ -21,11 +21,12 @@ def test_recovery_returns_original_token_and_expiry_without_writes(group):
     result.mappings.return_value.first.return_value = row
     db.execute.return_value = result
     recovered = asyncio.run(QRService(db).get_active_class_qr(20, group))
-    assert recovered == {**row, 'expires_at': row['expires_at'].isoformat()}
+    from services.class_attendance import late_token
+    assert recovered == {**row, 'expires_at': row['expires_at'].isoformat(), 'late_qr_token': late_token(row['qr_token'])}
     query, params = db.execute.await_args.args
     assert 's.instructor_id = :docente_id' in str(query)
     assert "s.status = 'en_curso'" in str(query)
-    assert 's.qr_expires_at > NOW()' in str(query)
+    assert 's.qr_expires_at IS NOT NULL' in str(query)
     assert params == {'docente_id': 20, **({'grupo_id': 7} if group else {})}
     db.commit.assert_not_awaited()
     assert db.execute.await_count == 1

@@ -115,6 +115,34 @@ class AttendanceService {
     }
   }
 
+  Future<void> justifyAbsence({
+    required int sessionId,
+    required int userId,
+    required String motivo,
+  }) async {
+    final token = await _authService.getToken();
+    if (token == null || token.isEmpty) {
+      throw Exception('La sesión ha expirado.');
+    }
+
+    final response = await _apiClient.put(
+      '/sesiones/$sessionId/asistencias/$userId/excusa',
+      {'motivo': motivo},
+      token: token,
+    );
+    final data = response.body.isNotEmpty
+        ? jsonDecode(response.body)
+        : <String, dynamic>{};
+
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw Exception(
+        data is Map<String, dynamic>
+            ? data['detail'] ?? 'No se pudo registrar la excusa.'
+            : 'No se pudo registrar la excusa.',
+      );
+    }
+  }
+
   String _messageFor(int statusCode, Map<String, dynamic> body) {
     final detail = body['detail'];
     if (detail is String && detail.isNotEmpty) {
@@ -122,6 +150,12 @@ class AttendanceService {
     }
 
     if (statusCode >= 200 && statusCode < 300) {
+      if (body['estado'] == 'tarde') {
+        return 'Asistencia registrada como llegada tarde.';
+      }
+      if (body['estado'] == 'presente') {
+        return 'Asistencia registrada a tiempo.';
+      }
       return 'Asistencia registrada correctamente.';
     }
     if (statusCode == 401 || statusCode == 403) {

@@ -22,8 +22,9 @@ class SesionService:
     def __init__(self, db: AsyncSession) -> None:
         self.db = db
 
-    async def _soy_dueno_o_coordinador(self, sesion_id: int, user_id: int, role: str) -> dict:
-        res = await self.db.execute(text("SELECT * FROM sesiones WHERE id = :id;"), {"id": sesion_id})
+    async def _soy_dueno_o_coordinador(self, sesion_id: int, user_id: int, role: str, *, lock: bool = False) -> dict:
+        query = "SELECT * FROM sesiones WHERE id = :id" + (" FOR UPDATE;" if lock else ";")
+        res = await self.db.execute(text(query), {"id": sesion_id})
         s = res.mappings().first()
         if not s:
             raise HTTPException(status_code=404, detail="Sesión no encontrada.")
@@ -68,7 +69,7 @@ class SesionService:
             "end_time": row["end_time"],
             "status": row["status"],
             "qr_expires_at": row["qr_expires_at"].isoformat() if row.get("qr_expires_at") else None,
-            "tiene_qr_vigente": vigente,
+            "tiene_qr_vigente": row['status'] == 'en_curso' and bool(row.get('qr_expires_at')),
             "presentes": row.get("presentes", 0) or 0,
         }
 
@@ -107,7 +108,7 @@ class SesionService:
             text(f"""
                 SELECT s.*, f.number AS ficha_number,
                        (u.name || ' ' || u.last_name) AS instructor_nombre,
-                       (SELECT COUNT(*) FROM asistencias a WHERE a.session_id = s.id) AS presentes
+                        (SELECT COUNT(*) FROM asistencias a WHERE a.session_id = s.id AND a.status IN ('presente', 'tarde')) AS presentes
                 FROM sesiones s
                 JOIN fichas f ON f.id = s.ficha_id
                 JOIN users u ON u.id = s.instructor_id
@@ -125,7 +126,7 @@ class SesionService:
             text("""
                 SELECT s.*, f.number AS ficha_number,
                        (u.name || ' ' || u.last_name) AS instructor_nombre,
-                       (SELECT COUNT(*) FROM asistencias a WHERE a.session_id = s.id) AS presentes
+                        (SELECT COUNT(*) FROM asistencias a WHERE a.session_id = s.id AND a.status IN ('presente', 'tarde')) AS presentes
                 FROM sesiones s
                 JOIN fichas f ON f.id = s.ficha_id
                 JOIN users u ON u.id = s.instructor_id
@@ -139,8 +140,10 @@ class SesionService:
         return self._row_to_response(dict(row))
 
     async def update(self, sesion_id: int, data: SesionUpdate, user_id: int, role: str) -> dict:
-        await self._soy_dueno_o_coordinador(sesion_id, user_id, role)
+        session = await self._soy_dueno_o_coordinador(sesion_id, user_id, role, lock=True)
         payload = data.model_dump(exclude_unset=True)
+        if session['status'] in ('realizada', 'cancelada') and payload.get('status', session['status']) != session['status']:
+            raise HTTPException(400, 'Una sesión cerrada no se puede reabrir.')
         if not payload:
             raise HTTPException(status_code=400, detail="Sin cambios para actualizar.")
         if payload.get("end_time") and payload.get("start_time") and payload["end_time"] <= payload["start_time"]:
@@ -148,7 +151,18 @@ class SesionService:
         sets = ", ".join(f"{k} = :{k}" for k in payload)
         params = {**payload, "id": sesion_id}
         await self.db.execute(text(f"UPDATE sesiones SET {sets} WHERE id = :id;"), params)
+        if payload.get('status') == 'realizada' and session['status'] != 'realizada':
+            await self.db.execute(text("""
+                INSERT INTO asistencias (user_id, session_id, status, time)
+                SELECT m.user_id, :id, 'ausente', NOW()
+                FROM matriculas m JOIN users u ON u.id = m.user_id
+                JOIN roles r ON r.id = u.role_id
+                WHERE m.ficha_id = :f AND m.status = 'activa' AND r.name = 'Aprendiz'
+                  AND NOT EXISTS (SELECT 1 FROM asistencias a
+                                  WHERE a.session_id = :id AND a.user_id = m.user_id);
+            """), {'id': sesion_id, 'f': session['ficha_id']})
         await self.db.commit()
+        await cache_delete('reports:*')
         return await self.get_by_id(sesion_id, user_id, role)
 
     async def delete(self, sesion_id: int, user_id: int, role: str) -> dict:
@@ -165,8 +179,18 @@ class SesionService:
     async def generate_qr(self, sesion_id: int, user_id: int, role: str) -> dict:
         """Genera (o rota) el QR de una sesión existente. Mismo token que /qr/clase."""
         s = await self._soy_dueno_o_coordinador(sesion_id, user_id, role)
+        from services.class_attendance import late_token
+        if s['status'] in ('realizada', 'cancelada'):
+            raise HTTPException(400, 'La sesión está cerrada.')
+        if s.get('qr_token') and s.get('qr_expires_at'):
+            return {'sesion_id': sesion_id, 'qr_token': s['qr_token'],
+                    'late_qr_token': late_token(s['qr_token']),
+                    'expires_at': s['qr_expires_at'].isoformat(),
+                    'qr_image_url': f"/qr/clase/image?token={s['qr_token']}"}
+        from services.class_attendance import CLASS_QR_MINUTES
+
         now = datetime.now(timezone.utc)
-        expires_at = now + timedelta(minutes=settings.QR_CLASE_EXPIRE_MINUTES)
+        expires_at = now + timedelta(minutes=CLASS_QR_MINUTES)
         payload = json.dumps({
             "type": "clase", "docente_id": s["instructor_id"],
             "grupo_id": s["ficha_id"], "timestamp": now.isoformat(),
@@ -182,6 +206,7 @@ class SesionService:
         return {
             "sesion_id": sesion_id,
             "qr_token": token,
+            "late_qr_token": late_token(token),
             "expires_at": expires_at.isoformat(),
             "qr_image_url": f"/qr/clase/image?token={token}",
         }
@@ -191,7 +216,7 @@ class SesionService:
         s = await self._soy_dueno_o_coordinador(sesion_id, user_id, role)
         res = await self.db.execute(
             text("""
-                SELECT a.id, a.user_id, a.time AS fecha_hora,
+                SELECT a.id, a.user_id, a.time AS fecha_hora, a.status AS estado, a.observations AS excusa,
                        u.name, u.last_name, u.document
                 FROM asistencias a JOIN users u ON u.id = a.user_id
                 WHERE a.session_id = :s ORDER BY a.time ASC;
@@ -201,9 +226,26 @@ class SesionService:
         data = [dict(r) for r in res.mappings().all()]
         return {"sesion_id": sesion_id, "ficha_id": s["ficha_id"], "total": len(data), "registros": data}
 
+    async def justificar(self, sesion_id: int, aprendiz_id: int, motivo: str, user_id: int, role: str) -> dict:
+        s = await self._soy_dueno_o_coordinador(sesion_id, user_id, role)
+        if s['status'] != 'realizada':
+            raise HTTPException(400, 'Cierra la sesión antes de justificar inasistencias.')
+        result = await self.db.execute(text("""
+            UPDATE asistencias SET status = 'justificada', observations = :motivo
+            WHERE session_id = :s AND user_id = :u AND status IN ('ausente', 'justificada')
+            RETURNING id;
+        """), {'s': sesion_id, 'u': aprendiz_id, 'motivo': motivo.strip()})
+        if not result.first():
+            raise HTTPException(404, 'No existe una inasistencia para este aprendiz en la sesión.')
+        await self.db.commit()
+        await cache_delete('reports:*')
+        return {'detail': 'Inasistencia con excusa registrada.'}
+
     async def registro_manual(self, sesion_id: int, aprendiz_id: int, user_id: int, role: str) -> dict:
         """El instructor pasa lista manual a un aprendiz (sin QR)."""
         s = await self._soy_dueno_o_coordinador(sesion_id, user_id, role)
+        if s['status'] != 'en_curso':
+            raise HTTPException(400, 'La sesión no está abierta.')
         memb = await self.db.execute(
             text("SELECT 1 FROM matriculas WHERE ficha_id = :g AND user_id = :u AND status = 'activa';"),
             {"g": s["ficha_id"], "u": aprendiz_id},
@@ -224,13 +266,17 @@ class SesionService:
         if dup.first():
             raise HTTPException(status_code=409, detail="Asistencia ya registrada para esta sesión.")
         now = datetime.now(timezone.utc)
+        deadline = s.get('qr_expires_at')
+        if deadline and deadline.tzinfo is None:
+            deadline = deadline.replace(tzinfo=timezone.utc)
+        attendance = 'tarde' if deadline and now >= deadline else 'presente'
         res = await self.db.execute(
             text("""
                 INSERT INTO asistencias (user_id, session_id, status, time, observations)
-                VALUES (:u, :s, 'presente', :t, 'registro manual por instructor')
+                VALUES (:u, :s, :estado, :t, 'registro manual por instructor')
                 RETURNING id, user_id, session_id, time;
             """),
-            {"u": aprendiz_id, "s": sesion_id, "t": now},
+            {"u": aprendiz_id, "s": sesion_id, "t": now, "estado": attendance},
         )
         await self.db.commit()
         await cache_delete("reports:*")

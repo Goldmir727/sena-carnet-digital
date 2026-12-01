@@ -79,9 +79,11 @@ class ReportsService:
         # base.sql: asistencias(id, session_id, event_id, user_id, status, time, observations)
         query = text("""
                  SELECT a.id, a.time AS fecha_hora, a.observations AS ubicacion,
+                     a.status AS estado,
                      u.name AS nombres, u.last_name AS apellidos, u.document AS numero_documento
             FROM asistencias a
             JOIN users u ON u.id = a.user_id
+            WHERE a.status IN ('presente', 'tarde')
             ORDER BY a.time DESC
             LIMIT :limit;
         """)
@@ -96,7 +98,7 @@ class ReportsService:
         if cached is not None:
             return cached
         # base.sql: grupo=fichas via sesiones.ficha_id, fecha=a.time
-        conds = []
+        conds = ["a.status IN ('presente', 'tarde')"]
         params: dict = {"limit": 500}
         if grupo_id is not None:
             conds.append("s.ficha_id = :g")
@@ -107,9 +109,10 @@ class ReportsService:
         if hasta:
             conds.append("DATE(a.time) <= :h")
             params["h"] = date.fromisoformat(hasta)
-        where = f"WHERE {' AND '.join(conds)}" if conds else ""
+        where = f"WHERE {' AND '.join(conds)}"
         query = text(f"""
                  SELECT a.id, a.time AS fecha_hora, s.ficha_id AS grupo_id, a.session_id AS qr_clase_id,
+                     a.status AS estado,
                      u.name AS nombres, u.last_name AS apellidos, u.document AS numero_documento
             FROM asistencias a
             JOIN users u ON u.id = a.user_id
@@ -133,7 +136,7 @@ class ReportsService:
         # base.sql sin status: Activo = no vencido, Vencido = expirado
         carnet_activos = await self.db.execute(text("SELECT COUNT(*) as c FROM carnets WHERE expiration_date >= CURRENT_DATE;"))
         carnet_vencidos = await self.db.execute(text("SELECT COUNT(*) as c FROM carnets WHERE expiration_date < CURRENT_DATE;"))
-        total_asistencias = await self.db.execute(text("SELECT COUNT(*) as c FROM asistencias;"))
+        total_asistencias = await self.db.execute(text("SELECT COUNT(*) as c FROM asistencias WHERE status IN ('presente', 'tarde');"))
 
         def val(r):
             return r.mappings().first()["c"]

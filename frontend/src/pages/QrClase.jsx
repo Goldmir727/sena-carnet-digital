@@ -11,6 +11,7 @@ import Select from '../components/ui/Select';
 import LoadingState from '../components/ui/LoadingState';
 import ErrorState from '../components/ui/ErrorState';
 import EmptyState from '../components/ui/EmptyState';
+import api from '../api/client';
 
 function formatSegundos(total) {
   const m = Math.floor(total / 60);
@@ -27,8 +28,12 @@ export default function QrClase() {
   const [generatedQr, setQr] = useState(null);
   const qr = generatedQr || activo.data;
   const [qrImgUrl, setQrImgUrl] = useState(null);
+  const [imageToken, setImageToken] = useState(null);
   const expiresAt = qr ? new Date(qr.expires_at).getTime() : null;
   const [now, setNow] = useState(() => Date.now());
+  const [closing, setClosing] = useState(false);
+  const tarde = !!qr && now >= expiresAt;
+  const displayToken = tarde ? qr?.late_qr_token : qr?.qr_token;
   const urlRef = useRef(null);
 
   const data = grupos.data || [];
@@ -41,15 +46,16 @@ export default function QrClase() {
   }, [expiresAt]);
 
   useEffect(() => {
-    if (!qr?.qr_token) return;
+    if (!displayToken) return;
     let active = true;
-    fetchQrImageBlob(qr.qr_token)
+    fetchQrImageBlob(displayToken)
       .then((blob) => {
         if (!active) return;
         const url = URL.createObjectURL(blob);
         if (urlRef.current) URL.revokeObjectURL(urlRef.current);
         urlRef.current = url;
         setQrImgUrl(url);
+        setImageToken(displayToken);
       })
       .catch(() => {
         if (active) toast.error('No se pudo cargar la imagen del QR');
@@ -57,7 +63,7 @@ export default function QrClase() {
     return () => {
       active = false;
     };
-  }, [qr?.qr_token]);
+  }, [displayToken]);
 
   useEffect(() => {
     return () => {
@@ -138,7 +144,7 @@ export default function QrClase() {
                 value={grupoSeleccionado}
                 onChange={(e) => setGrupoId(e.target.value)}
                 placeholder="Selecciona el grupo"
-                 hint="El QR funciona para este grupo mientras la sesión esté abierta y el código siga vigente."
+                 hint="El QR inicial dura 15 minutos. Después se muestra el QR de llegadas tarde hasta que cierres la sesión."
               />
               <Button fullWidth icon={QrCode} onClick={onGenerar} loading={generar.isPending}>
                 Generar QR de clase
@@ -159,8 +165,18 @@ export default function QrClase() {
         icon={QrCode}
         breadcrumb={[{ label: 'Inicio', to: '/panel' }, { label: 'QR de clase' }]}
         actions={
-          <Button variant="secondary" icon={RefreshCw} onClick={onGenerar} loading={generar.isPending}>
-            Regenerar QR
+          <Button variant="secondary" icon={RefreshCw} disabled={closing} onClick={async () => {
+            if (!window.confirm('¿Cerrar la sesión de clase? Los aprendices sin registro quedarán con inasistencia sin excusa.')) return;
+            setClosing(true);
+            try {
+              await api.put(`/sesiones/${qr.sesion_id}`, { status: 'realizada' });
+              setQr(null);
+              await activo.refetch();
+              toast.success('Sesión cerrada. Inasistencias registradas.');
+            } catch (e) { toast.error(getErr(e)); }
+            finally { setClosing(false); }
+          }}>
+            Cerrar sesión de clase
           </Button>
         }
       />
@@ -178,25 +194,27 @@ export default function QrClase() {
           </div>
           <span className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold tabular-nums ${tiempoClase}`}>
             <Clock className="h-3.5 w-3.5" />
-            {formatSegundos(restantes)}
+            {tarde ? 'Llegadas tarde · hasta el cierre' : formatSegundos(restantes)}
           </span>
         </div>
 
         <div className="flex flex-col items-center px-5 py-8">
           <div className="flex h-72 w-72 max-w-full items-center justify-center rounded-2xl border border-slate-200 bg-white p-4 shadow-soft">
-            {restantes === 0 ? (
-              <p className="text-center text-sm text-red-600">El QR expiró. Genera uno nuevo para continuar.</p>
-            ) : qrImgUrl ? (
+            {!displayToken ? (
+              <p className="text-center text-sm text-red-600">Actualiza para recuperar el QR de tardanzas.</p>
+            ) : qrImgUrl && imageToken === displayToken ? (
               <img src={qrImgUrl} alt="QR de clase" className="h-full w-full object-contain" />
             ) : (
               <span className="flex h-10 w-10 animate-spin items-center justify-center rounded-full border-2 border-sena-tint-200 border-t-sena-green" />
             )}
           </div>
           <p className="mt-4 max-w-full truncate rounded-lg bg-slate-50 px-3 py-2 font-mono text-[11px] text-slate-500">
-            {qr.qr_token}
+            {displayToken}
           </p>
           <p className="mt-3 text-center text-xs text-slate-400">
-            Puedes salir y volver a este apartado para recuperar el QR mientras siga vigente y la sesión esté abierta.
+            {tarde
+              ? 'El QR inicial de 15 minutos expiró. Los registros que se hagan ahora quedan como llegada tarde.'
+              : 'Puedes salir y volver a este apartado para recuperar el QR mientras la sesión esté abierta.'}
           </p>
         </div>
       </Card>

@@ -28,6 +28,7 @@ import EmptyState from '../components/ui/EmptyState';
 import Badge from '../components/ui/Badge';
 import { fieldClass } from '../components/ui/fields';
 import { getErr } from '../lib/errors';
+import AttendanceSessions from '../components/AttendanceSessions';
 
 const fmt = (iso) => {
   if (!iso) return '—';
@@ -44,6 +45,8 @@ const fmtFecha = (iso) => {
 };
 
 const fmtHora = (t) => (t ? String(t).slice(0, 5) : '—');
+const estadoAsistencia = (r) => ({ presente: 'Presente', tarde: 'Llegada tarde', ausente: 'Inasistencia sin excusa', justificada: 'Inasistencia con excusa' }[r.estado] || r.estado || '—');
+const estadoVariant = (r) => ({ presente: 'green', tarde: 'yellow', ausente: 'red', justificada: 'blue' }[r.estado] || 'slate');
 
 function DocenteView() {
   const grupos = useMisGrupos();
@@ -82,6 +85,11 @@ function DocenteView() {
   };
 
   const columns = [
+    {
+      key: 'estado',
+      label: 'Estado',
+      render: (r) => <Badge variant={estadoVariant(r)}>{estadoAsistencia(r)}</Badge>,
+    },
     {
       key: 'id',
       label: 'Registro',
@@ -159,7 +167,7 @@ function DocenteView() {
       </div>
 
       <div className="flex justify-end">
-        <p className="text-xs text-slate-400">{rows.length} asistencias{stats.presentes_hoy ? ' en el día' : ''}</p>
+        <p className="text-xs text-slate-400">{rows.length} registro{rows.length === 1 ? '' : 's'}{stats.presentes_hoy ? ' en el día' : ''}</p>
       </div>
 
       {listQuery.isError ? (
@@ -249,6 +257,11 @@ function CoordinadorView() {
   const stats = statsQuery.data || {};
 
   const columns = [
+    {
+      key: 'estado',
+      label: 'Estado',
+      render: (r) => <Badge variant={estadoVariant(r)}>{estadoAsistencia(r)}</Badge>,
+    },
     {
       key: 'id',
       label: 'Registro',
@@ -512,10 +525,10 @@ function InasistenciasView() {
     },
     {
       key: 'estado',
-      label: 'Estado de sesión',
+      label: 'Estado',
       render: (r) => (
-        <Badge variant={r.estado_sesion === 'realizada' ? 'green' : 'slate'}>
-          {r.estado_sesion || '—'}
+        <Badge variant={r.estado === 'justificada' ? 'blue' : 'red'}>
+          {estadoAsistencia(r)}
         </Badge>
       ),
     },
@@ -531,10 +544,10 @@ function InasistenciasView() {
           <div>
             <h2 className="text-base font-semibold text-sena-ink">¿Cómo se calcula una inasistencia?</h2>
             <p className="mt-1 text-xs leading-relaxed text-slate-400">
-              Se muestra un aprendiz solo cuando tiene matrícula activa en la ficha, la sesión ya
-              finalizó (de una fecha anterior, o la de hoy marcada como «realizada») y no existe
-              ningún registro de asistencia para esa sesión. Las sesiones programadas para hoy o
-              futuras no cuentan como inasistencia. Docente ve solo sus fichas; Coordinador ve todas.
+              Al cerrar una sesión, el sistema registra «inasistencia sin excusa» para los
+              aprendices que no escanearon el QR. El docente puede cambiarla a «inasistencia
+              con excusa» y escribir el motivo desde la pestaña «Sesiones y excusas».
+              Docente ve solo sus fichas; Coordinador ve todas.
             </p>
           </div>
         </div>
@@ -556,7 +569,7 @@ function InasistenciasView() {
           rows={pag.pageRows}
           loading={query.isLoading}
           emptyTitle="Sin inasistencias"
-          emptyMessage="No hay ausencias confirmadas en sesiones finalizadas de tus grupos."
+          emptyMessage="No hay ausencias registradas en sesiones finalizadas de tus grupos."
           emptyIcon={UserX2}
           keyField="id"
         />
@@ -590,6 +603,7 @@ export default function Asistencia() {
           { id: 'asistencias', label: 'Asistencias' },
           { id: 'llegadas-tarde', label: 'Llegadas tarde' },
           { id: 'inasistencias', label: 'Inasistencias' },
+          { id: 'sesiones', label: 'Sesiones y excusas' },
         ].map((p) => (
           <button
             key={p.id}
@@ -606,7 +620,7 @@ export default function Asistencia() {
         ))}
       </div>
 
-      {pestaña === 'llegadas-tarde' ? (
+      {pestaña === 'sesiones' ? <AttendanceSessions /> : pestaña === 'llegadas-tarde' ? (
         <LlegadasTardeView />
       ) : pestaña === 'inasistencias' ? (
         <InasistenciasView />

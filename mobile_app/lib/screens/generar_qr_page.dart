@@ -30,6 +30,7 @@ class _QrAsistenciaPageState extends State<QrAsistenciaPage> {
   bool cerrandoAsistencia = false;
 
   String? qrToken;
+  String? lateQrToken;
   int? sesionId;
   String? mensajeError;
   String? docente;
@@ -71,8 +72,10 @@ class _QrAsistenciaPageState extends State<QrAsistenciaPage> {
 
       setState(() {
         qrToken = tokenQr.toString();
+        lateQrToken = resultado['late_qr_token']?.toString();
+        if (remaining <= 0 && lateQrToken != null) qrToken = lateQrToken;
         sesionId = (resultado['sesion_id'] as num?)?.toInt();
-        asistenciaActiva = remaining > 0;
+        asistenciaActiva = remaining > 0 || lateQrToken != null;
         cargandoQr = false;
         docente = resultado['docente']?.toString();
         segundosRestantes = remaining > 0 ? remaining : 0;
@@ -102,7 +105,14 @@ class _QrAsistenciaPageState extends State<QrAsistenciaPage> {
           });
         }
       } else {
-        _cerrarAsistencia();
+        timer.cancel();
+        if (mounted) {
+          setState(() {
+            segundosRestantes = 0;
+            qrToken = lateQrToken;
+            asistenciaActiva = lateQrToken != null;
+          });
+        }
       }
     });
   }
@@ -114,6 +124,9 @@ class _QrAsistenciaPageState extends State<QrAsistenciaPage> {
   }
 
   String get tiempoFormateado {
+    if (asistenciaActiva && segundosRestantes == 0) {
+      return 'Llegadas tarde · hasta el cierre';
+    }
     final minutos = segundosRestantes ~/ 60;
     final segundos = segundosRestantes % 60;
 
@@ -276,7 +289,9 @@ class _QrAsistenciaPageState extends State<QrAsistenciaPage> {
 
               Text(
                 asistenciaActiva
-                    ? 'Los aprendices deben escanear el código para registrar su asistencia.'
+                    ? segundosRestantes == 0
+                          ? 'El QR inicial de 15 minutos expiró. Los registros que se hagan ahora quedan como llegada tarde.'
+                          : 'Los aprendices deben escanear el código para registrar su asistencia.'
                     : 'Esta sesión de asistencia ya finalizó.',
                 textAlign: TextAlign.center,
                 style: const TextStyle(
