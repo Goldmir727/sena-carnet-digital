@@ -92,6 +92,7 @@ class QRService:
                 JOIN users u ON u.id = s.instructor_id
                 WHERE s.instructor_id = :docente_id
                   AND s.status = 'en_curso'
+                  AND s.session_date = CURRENT_DATE
                   AND s.qr_token IS NOT NULL
                   AND s.qr_expires_at IS NOT NULL
             """ + (" AND s.ficha_id = :grupo_id" if grupo_id is not None else "") + " ORDER BY s.id DESC LIMIT 1;"),

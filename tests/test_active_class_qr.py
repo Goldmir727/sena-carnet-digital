@@ -26,6 +26,7 @@ def test_recovery_returns_original_token_and_expiry_without_writes(group):
     query, params = db.execute.await_args.args
     assert 's.instructor_id = :docente_id' in str(query)
     assert "s.status = 'en_curso'" in str(query)
+    assert 's.session_date = CURRENT_DATE' in str(query)
     assert 's.qr_expires_at IS NOT NULL' in str(query)
     assert params == {'docente_id': 20, **({'grupo_id': 7} if group else {})}
     db.commit.assert_not_awaited()
