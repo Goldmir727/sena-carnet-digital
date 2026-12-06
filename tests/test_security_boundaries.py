@@ -127,7 +127,7 @@ def test_other_user_resources_denied(isolated, method, path):
 @pytest.mark.parametrize("role", ["Coordinador", "Docente", "Aprendiz", "Funcionario", "Validador"])
 @pytest.mark.parametrize("guard,allowed", [
     (security.get_admin_user, {"Coordinador"}),
-    (security.get_validator_user, {"Coordinador", "Validador"}),
+    (security.get_validator_user, {"Validador"}),
     (security.get_docente_user, {"Docente"}),
     (security.get_aprendiz_user, {"Aprendiz"}),
 ])

@@ -152,10 +152,10 @@ async def get_admin_user(current_user: dict = Depends(get_current_user)) -> dict
 
 
 async def get_validator_user(current_user: dict = Depends(get_current_user)) -> dict:
-    if current_user["role_name"] not in ("Coordinador", "Validador"):
+    if current_user["role_name"] != "Validador":
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Acceso denegado. Se requiere rol de Validador o Coordinador."
+            detail="Acceso denegado. Se requiere rol de Validador."
         )
     return current_user
 

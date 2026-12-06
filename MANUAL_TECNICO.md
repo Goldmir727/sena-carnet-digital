@@ -474,7 +474,7 @@ Los IDs 1–5 se asumen en `seed_roles.py`, `seed_coordinadores.py`, `frontend/s
 
 | Rol | Permisos |
 |---|---|
-| Coordinador | `dashboard.view`, `users.read`, `users.write`, `grupos.read`, `grupos.write`, `centros.read`, `centros.write`, `programas.read`, `carnet.view`, `carnet.write`, `qr.carnet`, `reports.view`, `asistencia.grupo.read`, `asistencia.excel`, `validar.qr` |
+| Coordinador | `dashboard.view`, `users.read`, `users.write`, `grupos.read`, `grupos.write`, `centros.read`, `centros.write`, `programas.read`, `carnet.view`, `carnet.write`, `qr.carnet`, `reports.view`, `asistencia.grupo.read`, `asistencia.excel` |
 | Docente | `dashboard.view`, `grupos.mine`, `qr.clase`, `asistencia.grupo.read`, `asistencia.excel`, `carnet.view`, `qr.carnet` |
 | Aprendiz | `dashboard.view`, `carnet.view`, `qr.carnet`, `asistencia.escanear` |
 | Funcionario | `dashboard.view`, `carnet.view`, `qr.carnet` |

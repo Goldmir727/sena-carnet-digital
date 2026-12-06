@@ -53,7 +53,9 @@ export default function ExcelImportPreview({ onReady }) {
       });
       setPreview({ rows: validatePreviewRows(data), faltantes, total: data.length });
     } catch {
-      setPreview({ error: 'No se pudo leer el archivo. Debe ser un .xlsx válido.' });
+      // exceljs no lee algunos .xlsx válidos (p. ej. XML con prefijo <x:workbook> de
+      // exportadores .NET); openpyxl en el backend sí, así que no se bloquea la importación.
+      setPreview({ unreadable: true });
     } finally {
       setPreviewLoading(false);
     }
@@ -76,6 +78,11 @@ export default function ExcelImportPreview({ onReady }) {
       {previewLoading && <p className="text-xs text-slate-400">Leyendo archivo para la vista previa…</p>}
       {preview?.error && (
         <p className="rounded-xl bg-red-50 px-3 py-2 text-xs font-medium text-red-700">{preview.error}</p>
+      )}
+      {preview?.unreadable && (
+        <p className="rounded-xl bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800">
+          No se pudo generar la vista previa de este archivo, pero puedes importarlo: el servidor validará columnas y filas.
+        </p>
       )}
       {(preview?.faltantes || []).length > 0 && (
         <p className="rounded-xl bg-red-50 px-3 py-2 text-xs font-medium text-red-700">

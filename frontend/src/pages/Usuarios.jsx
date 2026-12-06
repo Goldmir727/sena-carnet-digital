@@ -716,7 +716,7 @@ export default function Usuarios() {
                 icon={UserPlus}
                 onClick={onImportUsers}
                 loading={importExcel.isPending}
-                disabled={!importFile || importLoading || !importPreview?.rows?.length || (importPreview?.faltantes || []).length > 0}
+                disabled={!importFile || importLoading || !(importPreview?.rows?.length || importPreview?.unreadable) || (importPreview?.faltantes || []).length > 0}
               >
                 Confirmar e importar
               </Button>

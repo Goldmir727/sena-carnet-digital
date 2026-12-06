@@ -665,7 +665,7 @@ export default function Grupos() {
                 icon={Upload}
                 onClick={onImport}
                 loading={importarExcel.isPending}
-                disabled={!importFile || previewLoading || !preview?.rows?.length || (preview?.faltantes || []).length > 0}
+                disabled={!importFile || previewLoading || !(preview?.rows?.length || preview?.unreadable) || (preview?.faltantes || []).length > 0}
               >
                 Confirmar e importar
               </Button>

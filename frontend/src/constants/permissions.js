@@ -14,7 +14,6 @@ export const ROLE_PERMISSIONS = {
     'reports.view',
     'asistencia.grupo.read',
     'asistencia.excel',
-    'validar.qr',
   ],
   Docente: [
     'dashboard.view',
