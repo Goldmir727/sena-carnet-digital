@@ -389,7 +389,7 @@ class _QrAsistenciaPageState extends State<QrAsistenciaPage> {
                     _dato(Icons.school, 'Actividad', widget.activity),
                     if (docente != null) ...[
                       const Divider(height: 25),
-                      _dato(Icons.person_outline, 'Docente', docente!),
+                      _dato(Icons.person_outline, 'Instructor', docente!),
                     ],
                   ],
                 ),

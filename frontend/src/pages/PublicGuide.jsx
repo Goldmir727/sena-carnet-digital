@@ -15,11 +15,11 @@ const QUESTIONS = [
   },
   {
     title: '¿Cómo registro mi asistencia?',
-    answer: 'Usa el QR que comparte tu docente o el responsable del evento. En Android puedes escanearlo con la aplicación. En la web, los roles autorizados disponen de Registrar asistencia para introducir el token del QR de clase. Comprueba la confirmación antes de salir.',
+    answer: 'Usa el QR que comparte tu instructor o el responsable del evento. En Android puedes escanearlo con la aplicación. En la web, los roles autorizados disponen de Registrar asistencia para introducir el token del QR de clase. Comprueba la confirmación antes de salir.',
   },
   {
     title: '¿Por qué no aparecen todas las funciones?',
-    answer: 'El menú se adapta a los permisos de cada rol. Los coordinadores, docentes, aprendices, funcionarios y validadores no tienen las mismas opciones. Si necesitas corregir tu rol o tus datos, contacta a la coordinación.',
+    answer: 'El menú se adapta a los permisos de cada rol. Los coordinadores, instructores, aprendices, funcionarios y validadores no tienen las mismas opciones. Si necesitas corregir tu rol o tus datos, contacta a la coordinación.',
   },
   {
     title: '¿Qué hago si un QR expiró o ya se utilizó?',

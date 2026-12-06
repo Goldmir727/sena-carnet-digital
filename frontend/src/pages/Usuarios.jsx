@@ -19,7 +19,7 @@ import { useUsers, useUsersSearch, useCreateUser, useUpdateUser, useDeactivateUs
 import { useRoles } from '../api/roles';
 import { useAuth } from '../hooks/useAuth';
 import ExcelImportPreview from '../components/import/ExcelImportPreview';
-import { ROLE_ID_NAME, ROLE_BADGE_STYLES } from '../constants/roles';
+import { ROLE_ID_NAME, ROLE_BADGE_STYLES, displayRole } from '../constants/roles';
 import PageHeader from '../components/ui/PageHeader';
 import StatCard from '../components/ui/StatCard';
 import Button from '../components/ui/Button';
@@ -124,7 +124,7 @@ export default function Usuarios() {
   const TAB_ORDER = ['Aprendiz', 'Docente', 'Funcionario', 'Validador', 'Coordinador'];
   const TAB_LABEL = {
     Aprendiz: 'Aprendices',
-    Docente: 'Docentes',
+    Docente: 'Instructores',
     Funcionario: 'Funcionarios',
     Validador: 'Validadores',
     Coordinador: 'Coordinadores',
@@ -309,7 +309,7 @@ export default function Usuarios() {
     });
   };
 
-  const roleOptions = Array.isArray(rolesQuery.data) ? rolesQuery.data.map((r) => ({ value: r.id, label: r.name })) : [];
+  const roleOptions = Array.isArray(rolesQuery.data) ? rolesQuery.data.map((r) => ({ value: r.id, label: displayRole(r.name) })) : [];
 
   const columns = [
     {
@@ -395,7 +395,7 @@ export default function Usuarios() {
         const name = r.role || r.rol || ROLE_ID_NAME[r.role_id] || '—';
         return (
           <Badge className={ROLE_BADGE_STYLES[name]} variant="solid">
-            {name}
+            {displayRole(name)}
           </Badge>
         );
       },
@@ -436,7 +436,7 @@ export default function Usuarios() {
       <PageHeader
         eyebrow="Administración"
         title="Usuarios"
-        description="Gestiona las cuentas de aprendices, docentes y colaboradores del sistema."
+        description="Gestiona las cuentas de aprendices, instructores y colaboradores del sistema."
         icon={Users}
         breadcrumb={[{ label: 'Inicio', to: '/panel' }, { label: 'Usuarios' }]}
         actions={
@@ -455,7 +455,7 @@ export default function Usuarios() {
         <StatCard icon={Users} label="Usuarios registrados" value={Array.isArray(allQueryForCards.data) ? allQueryForCards.data.length : '—'} accent="green" />
         <StatCard icon={UserIcon} label="Cuentas activas" value={Array.isArray(allQueryForCards.data) ? activos : '—'} accent="blue" hint="Calculado sobre todos los usuarios" />
         <StatCard icon={UserX} label="Suspendidos" value={Array.isArray(allQueryForCards.data) ? suspendidos : '—'} accent="red" />
-        <StatCard icon={IdCard} label="Docentes" value={Array.isArray(allQueryForCards.data) ? docentes : '—'} accent="yellow" />
+        <StatCard icon={IdCard} label="Instructores" value={Array.isArray(allQueryForCards.data) ? docentes : '—'} accent="yellow" />
       </div>
 
       <div className="flex flex-col gap-4">

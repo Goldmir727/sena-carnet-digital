@@ -129,7 +129,7 @@ function DocenteView() {
       <EmptyState
         icon={Users}
         title="No tienes grupos asignados"
-        message="Solo puedes consultar asistencia y subir Excel de los grupos donde estás asignado como docente."
+        message="Solo puedes consultar asistencia y subir Excel de los grupos donde estás asignado como instructor."
       />
     );
   }
@@ -144,7 +144,7 @@ function DocenteView() {
             value={grupoSeleccionado}
             onChange={(e) => setGrupoId(e.target.value)}
             placeholder="Selecciona el grupo"
-            hint="Solo aparecen los grupos donde estás asignado como docente."
+            hint="Solo aparecen los grupos donde estás asignado como instructor."
           />
           <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
             <div className="w-full sm:w-44">
@@ -545,9 +545,9 @@ function InasistenciasView() {
             <h2 className="text-base font-semibold text-sena-ink">¿Cómo se calcula una inasistencia?</h2>
             <p className="mt-1 text-xs leading-relaxed text-slate-400">
               Al cerrar una sesión, el sistema registra «inasistencia sin excusa» para los
-              aprendices que no escanearon el QR. El docente puede cambiarla a «inasistencia
+              aprendices que no escanearon el QR. El instructor puede cambiarla a «inasistencia
               con excusa» y escribir el motivo desde la pestaña «Sesiones y excusas».
-              Docente ve solo sus fichas; Coordinador ve todas.
+              Instructor ve solo sus fichas; Coordinador ve todas.
             </p>
           </div>
         </div>

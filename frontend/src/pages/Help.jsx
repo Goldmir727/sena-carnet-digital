@@ -127,7 +127,7 @@ export default function Help() {
 
       {canRegistrarAsistencia && (
         <HelpSection icon={ScanLine} question="¿Cómo registrar mi asistencia?">
-          <p>1. Genera el QR de clase desde el módulo <strong>QR de clase</strong> (si eres Docente) o ingresa el token del QR de clase.</p>
+          <p>1. Genera el QR de clase desde el módulo <strong>QR de clase</strong> (si eres Instructor) o ingresa el token del QR de clase.</p>
           <p>2. En <strong>Registrar asistencia</strong>, pega el token del QR de clase.</p>
           <p>3. Pulsa <strong>Registrar asistencia</strong> y revisa el resultado.</p>
         </HelpSection>

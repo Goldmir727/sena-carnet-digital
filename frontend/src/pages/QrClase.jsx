@@ -133,7 +133,7 @@ export default function QrClase() {
           <EmptyState
             icon={Users}
             title="No tienes grupos asignados"
-            message="Solo puedes generar el QR de una clase si estás asignado como docente del grupo correspondiente."
+            message="Solo puedes generar el QR de una clase si estás asignado como instructor del grupo correspondiente."
           />
         ) : (
           <Card>
