@@ -22,7 +22,9 @@ const STATUS_MAP = {
   validado: { variant: 'green', label: 'Validado' },
 };
 
-export default function StatusBadge({ status, className = '' }) {
+export default function StatusBadge({ status: statusProp, estado, className = '' }) {
+  // Las páginas pasan `estado` (Carnets, MiCarnet, Reportes, Validar) o `status` (Dashboard).
+  const status = statusProp ?? estado;
   const key = status ? String(status).toLowerCase() : '';
   const cfg = STATUS_MAP[key] || { variant: 'slate', label: String(status ?? '—') };
   return (
