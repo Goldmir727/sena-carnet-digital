@@ -94,6 +94,11 @@ export function useAsignarDocentes() {
   });
 }
 
+// Alias de presentación: la UI llama "Instructores" al rol Docente,
+// pero la API interna sigue usando /docentes.
+export const useGrupoInstructores = useGrupoDocentes;
+export const useAsignarInstructores = useAsignarDocentes;
+
 export function useQuitarDocente() {
   const qc = useQueryClient();
   return useMutation({

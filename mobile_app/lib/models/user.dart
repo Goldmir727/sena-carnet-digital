@@ -52,7 +52,7 @@ class User {
       case 1:
         return 'Coordinador';
       case 2:
-        return 'Docente';
+        return 'Docente'; // Interno; en UI se muestra como Instructor/INSTRUCTOR donde aplique
       case 3:
         return 'Aprendiz';
       case 4:

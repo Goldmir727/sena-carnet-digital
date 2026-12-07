@@ -113,13 +113,13 @@ class _HomeScreenState extends State<HomeScreen> {
         );
       }
 
-      if (user?.role == 'Docente') {
+      if (user?.role == 'Docente') { // compatibilidad interna: rol sigue siendo Docente
         screens.add(const InstructorPage(embedded: true));
         destinations.add(
           const NavigationDestination(
             icon: Icon(Icons.school_outlined, color: Color(0xFF17212B)),
             selectedIcon: Icon(Icons.school, color: Color(0xFF0F7A4D)),
-            label: 'Docencia',
+            label: 'Panel del instructor',
           ),
         );
       }

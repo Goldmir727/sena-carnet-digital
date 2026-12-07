@@ -27,7 +27,7 @@ async def justificar_inasistencia(sesion_id: int, aprendiz_id: int, body: Excusa
                                  current_user: dict = Depends(get_current_user)):
     from fastapi import HTTPException
     if _rol(current_user) not in ('Docente', 'Coordinador'):
-        raise HTTPException(403, 'Solo Docente o Coordinador.')
+        raise HTTPException(403, 'Solo Instructor o Coordinador.')
     return await SesionService(db).justificar(sesion_id, aprendiz_id, body.motivo, current_user['id'], _rol(current_user))
 
 
@@ -39,7 +39,7 @@ async def list_sesiones(
 ):
     if _rol(current_user) not in ("Docente", "Coordinador"):
         from fastapi import HTTPException
-        raise HTTPException(status_code=403, detail="Solo Docente o Coordinador.")
+        raise HTTPException(status_code=403, detail="Solo Instructor o Coordinador.")
     return await SesionService(db).listar(ficha_id, current_user["id"], _rol(current_user))
 
 
@@ -51,7 +51,7 @@ async def create_sesion(
 ):
     if _rol(current_user) not in ("Docente", "Coordinador"):
         from fastapi import HTTPException
-        raise HTTPException(status_code=403, detail="Solo Docente o Coordinador.")
+        raise HTTPException(status_code=403, detail="Solo Instructor o Coordinador.")
     instructor_id = current_user["id"]
     # El coordinador puede crear sesiones a nombre propio; el dueño queda como instructor.
     return await SesionService(db).create(data, instructor_id, _rol(current_user))
@@ -73,7 +73,7 @@ async def get_sesion(
 ):
     if _rol(current_user) not in ("Docente", "Coordinador"):
         from fastapi import HTTPException
-        raise HTTPException(status_code=403, detail="Solo Docente o Coordinador.")
+        raise HTTPException(status_code=403, detail="Solo Instructor o Coordinador.")
     return await SesionService(db).get_by_id(sesion_id, current_user["id"], _rol(current_user))
 
 
@@ -86,7 +86,7 @@ async def update_sesion(
 ):
     if _rol(current_user) not in ("Docente", "Coordinador"):
         from fastapi import HTTPException
-        raise HTTPException(status_code=403, detail="Solo Docente o Coordinador.")
+        raise HTTPException(status_code=403, detail="Solo Instructor o Coordinador.")
     return await SesionService(db).update(sesion_id, data, current_user["id"], _rol(current_user))
 
 
@@ -98,7 +98,7 @@ async def delete_sesion(
 ):
     if _rol(current_user) not in ("Docente", "Coordinador"):
         from fastapi import HTTPException
-        raise HTTPException(status_code=403, detail="Solo Docente o Coordinador.")
+        raise HTTPException(status_code=403, detail="Solo Instructor o Coordinador.")
     return await SesionService(db).delete(sesion_id, current_user["id"], _rol(current_user))
 
 
@@ -111,7 +111,7 @@ async def generar_qr_sesion(
     """Genera (o rota) el QR de una sesión existente. El aprendiz lo escanea en POST /asistencia/escanear."""
     if _rol(current_user) not in ("Docente", "Coordinador"):
         from fastapi import HTTPException
-        raise HTTPException(status_code=403, detail="Solo Docente o Coordinador.")
+        raise HTTPException(status_code=403, detail="Solo Instructor o Coordinador.")
     return await SesionService(db).generate_qr(sesion_id, current_user["id"], _rol(current_user))
 
 
@@ -124,7 +124,7 @@ async def asistencias_de_sesion(
     """Registro en vivo: quiénes ya escanearon esta sesión."""
     if _rol(current_user) not in ("Docente", "Coordinador"):
         from fastapi import HTTPException
-        raise HTTPException(status_code=403, detail="Solo Docente o Coordinador.")
+        raise HTTPException(status_code=403, detail="Solo Instructor o Coordinador.")
     return await SesionService(db).asistencias_de_sesion(sesion_id, current_user["id"], _rol(current_user))
 
 

@@ -71,7 +71,7 @@ async def late_arrivals(
     current_user: dict = Depends(get_current_user),
 ):
     if current_user["role_name"] not in ("Docente", "Coordinador"):
-        raise HTTPException(status_code=403, detail="Solo Docente o Coordinador.")
+        raise HTTPException(status_code=403, detail="Solo Instructor o Coordinador.")
     service = AttendanceService(db)
     instructor = _docente_scope(current_user)
     if instructor is not None and ficha_id is not None:
@@ -91,7 +91,7 @@ async def absences(
     current_user: dict = Depends(get_current_user),
 ):
     if current_user["role_name"] not in ("Docente", "Coordinador"):
-        raise HTTPException(status_code=403, detail="Solo Docente o Coordinador.")
+        raise HTTPException(status_code=403, detail="Solo Instructor o Coordinador.")
     service = AttendanceService(db)
     instructor = _docente_scope(current_user)
     if instructor is not None and ficha_id is not None:

@@ -40,6 +40,13 @@ COORDINADORES = [
         "document_type": "CC",
         "document": "1000000003",
     },
+    {
+        "email": "ferneyarturo02@gmail.com",
+        "name": "Ferney Arturo",
+        "last_name": "Usuario",
+        "document_type": "CC",
+        "document": "1000000004",
+    },
 ]
 
 PASSWORD = "Sena123456"

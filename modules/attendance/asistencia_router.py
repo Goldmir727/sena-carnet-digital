@@ -35,7 +35,7 @@ async def asistencia_por_grupo(
     current_user: dict = Depends(get_current_user),
 ):
     if current_user["role_name"] not in ("Docente", "Coordinador"):
-        raise HTTPException(status_code=403, detail="Solo Docente o Coordinador.")
+        raise HTTPException(status_code=403, detail="Solo Instructor o Coordinador.")
     if current_user["role_name"] == "Docente":
         if not await AttendanceService(db).ficha_permitida(grupo_id, current_user["id"]):
             raise HTTPException(status_code=403, detail="Ficha no asignada a tu cuenta.")
@@ -50,7 +50,7 @@ async def asistencia_stats(
     current_user: dict = Depends(get_current_user),
 ):
     if current_user["role_name"] not in ("Docente", "Coordinador"):
-        raise HTTPException(status_code=403, detail="Solo Docente o Coordinador.")
+        raise HTTPException(status_code=403, detail="Solo Instructor o Coordinador.")
     if current_user["role_name"] == "Docente":
         if not await AttendanceService(db).ficha_permitida(grupo_id, current_user["id"]):
             raise HTTPException(status_code=403, detail="Ficha no asignada a tu cuenta.")
@@ -66,7 +66,7 @@ async def importar_excel(
     current_user: dict = Depends(get_current_user),
 ):
     if current_user["role_name"] not in ("Docente", "Coordinador"):
-        raise HTTPException(status_code=403, detail="Solo Docente o Coordinador.")
+        raise HTTPException(status_code=403, detail="Solo Instructor o Coordinador.")
     if current_user["role_name"] == "Docente":
         if not await AttendanceService(db).ficha_permitida(grupo_id, current_user["id"]):
             raise HTTPException(status_code=403, detail="Ficha no asignada a tu cuenta.")

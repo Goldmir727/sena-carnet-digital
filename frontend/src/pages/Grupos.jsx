@@ -6,10 +6,10 @@ import { useGrupos,
   useUpdateGrupo,
   useDeleteGrupo,
   useGrupoEstudiantes,
-  useGrupoDocentes,
+  useGrupoInstructores,
   useAsignarEstudiantes,
   useQuitarEstudiante,
-  useAsignarDocentes,
+  useAsignarInstructores,
   useQuitarDocente,
 } from '../api/grupos';
 import { useCentros } from '../api/centros';
@@ -53,7 +53,7 @@ export default function Grupos() {
 
   const [detail, setDetail] = useState(null);
   const [addEstudiantesOpen, setAddEstudiantesOpen] = useState(false);
-  const [addDocentesOpen, setAddDocentesOpen] = useState(false);
+  const [addInstructoresOpen, setAddInstructoresOpen] = useState(false);
   const [pendingUserIds, setPendingUserIds] = useState([]);
   const [importOpen, setImportOpen] = useState(false);
   const [importFile, setImportFile] = useState(null);
@@ -62,10 +62,10 @@ export default function Grupos() {
   const [previewLoading, setPreviewLoading] = useState(false);
 
   const estudiantesQuery = useGrupoEstudiantes(detail?.id);
-  const docentesQuery = useGrupoDocentes(detail?.id);
+  const docentesQuery = useGrupoInstructores(detail?.id);
   const asignarEstudiantes = useAsignarEstudiantes();
   const quitarEstudiante = useQuitarEstudiante();
-  const asignarDocentes = useAsignarDocentes();
+  const asignarInstructores = useAsignarInstructores();
   const quitarDocente = useQuitarDocente();
   const importarExcel = useImportUsersExcel();
   const usersQuery = useUsers();
@@ -76,7 +76,7 @@ export default function Grupos() {
       : [];
   const docentes =
     Array.isArray(usersQuery.data)
-      ? usersQuery.data.filter((u) => (u.role || '') === 'Docente' || u.role_id === 2)
+      ? usersQuery.data.filter((u) => (u.role || '') === 'Instructor' || u.role_id === 2)
       : [];
 
   const memberIds = new Set((estudiantesQuery.data || []).map((m) => m.id ?? m.user_id));
@@ -151,7 +151,7 @@ export default function Grupos() {
   };
 
   const availableAprenderes = aprenderes.filter((u) => !memberIds.has(u.id));
-  const availableDocentes = docentes.filter((u) => !docentesAsignados.has(String(u.id)));
+  const availableInstructores = docentes.filter((u) => !docentesAsignados.has(String(u.id)));
 
   const onAsignarEstudiantes = async () => {
     if (!pendingUserIds.length) return;
@@ -165,16 +165,22 @@ export default function Grupos() {
     }
   };
 
-  const onAsignarDocentes = async () => {
-    if (!pendingUserIds.length || docentesQuery.isPending || docentesQuery.isError || asignarDocentes.isPending) return;
+  const onAsignarInstructores = async () => {
+    if (!pendingUserIds.length || docentesQuery.isPending || docentesQuery.isError || asignarInstructores.isPending) return;
     try {
-      const result = await asignarDocentes.mutateAsync({ id: detail.id, user_ids: pendingUserIds });
-      const added = result.agregados;
-      const skipped = result.omitidos_duplicados;
-      toast.success(added > 0
-        ? `${added} docente(s) asignado(s)${skipped > 0 ? `; ${skipped} ya estaban asignados` : ''}`
-        : 'Sin cambios: los docentes ya estaban asignados');
-      setAddDocentesOpen(false);
+      const result = await asignarInstructores.mutateAsync({ id: detail.id, user_ids: pendingUserIds });
+      const added = result.agregados ?? 0;
+      const skipped = result.omitidos_duplicados ?? 0;
+      if (added > 0) {
+        toast.success(skipped > 0
+          ? `${added} instructor(es) asignado(s); ${skipped} ya estaban en el grupo`
+          : `${added} instructor(es) asignado(s)`);
+      } else {
+        toast(
+          skipped > 0 ? `${skipped} instructor(es) ya estaban asignados` : 'Sin cambios: los instructores ya estaban asignados'
+        );
+      }
+      setAddInstructoresOpen(false);
       setPendingUserIds([]);
     } catch (e) {
       toast.error(getErr(e));
@@ -275,7 +281,7 @@ export default function Grupos() {
             { label: 'Ver integrantes', icon: Users, onClick: () => { setDetail(r); } },
             { label: 'Añadir aprendices', icon: UserPlus, onClick: () => { setDetail(r); setPendingUserIds([]); setAddEstudiantesOpen(true); } },
             { label: 'Importar desde Excel', icon: Upload, onClick: () => openImport(r) },
-            { label: 'Añadir docentes', icon: UserPlus, onClick: () => { setDetail(r); setPendingUserIds([]); setAddDocentesOpen(true); } },
+            { label: 'Añadir instructores', icon: UserPlus, onClick: () => { setDetail(r); setPendingUserIds([]); setAddInstructoresOpen(true); } },
             { label: 'Editar', icon: Pencil, onClick: () => openEdit(r) },
             { divider: true },
             { label: 'Eliminar', icon: Trash2, danger: true, onClick: () => setConfirm(r) },
@@ -322,7 +328,7 @@ export default function Grupos() {
   const docenteColumns = [
     {
       key: 'nombre',
-      label: 'Docente',
+      label: 'Instructor',
       render: (r) => (
         <span className="font-medium text-sena-ink">
           {[r.nombres, r.apellidos].filter(Boolean).join(' ') || r.username || r.email || '—'}
@@ -338,13 +344,13 @@ export default function Grupos() {
       render: (r) => (
         <button
           className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 transition hover:bg-red-50 hover:text-red-600 disabled:cursor-not-allowed disabled:opacity-50"
-          title="Quitar docente del grupo"
-          aria-label="Quitar docente del grupo"
+          title="Quitar instructor del grupo"
+          aria-label="Quitar instructor del grupo"
           disabled={quitarDocente.isPending}
           onClick={() => {
             const id = r.id ?? r.user_id;
             quitarDocente.mutateAsync({ grupo_id: detail.id, user_id: id })
-              .then(() => toast.success('Docente retirado del grupo'))
+              .then(() => toast.success('Instructor retirado del grupo'))
               .catch((e) => toast.error(getErr(e)));
           }}
         >
@@ -359,7 +365,7 @@ export default function Grupos() {
       <PageHeader
         eyebrow="Coordinación"
         title="Grupos"
-        description="Organiza a aprendices y docentes en grupos para la gestión de asistencia."
+        description="Organiza a aprendices e instructores en grupos para la gestión de asistencia."
         icon={Users}
         breadcrumb={[{ label: 'Inicio', to: '/panel' }, { label: 'Grupos' }]}
         actions={
@@ -485,10 +491,10 @@ export default function Grupos() {
             >
               <option value="">Sin director asignado</option>
               {(Array.isArray(usersQuery.data) ? usersQuery.data : [])
-                .filter((u) => u.role_id === 1 || u.role_id === 2 || u.role === 'Coordinador' || u.role === 'Docente')
+                .filter((u) => u.role_id === 1 || u.role_id === 2 || u.role === 'Coordinador' || u.role === 'Instructor')
                 .map((u) => (
                   <option key={u.id} value={u.id}>
-                    {u.nombres || u.name || u.username} · {u.role || (u.role_id === 1 ? 'Coordinador' : 'Docente')}
+                    {u.nombres || u.name || u.username} · {u.role || (u.role_id === 1 ? 'Coordinador' : 'Instructor')}
                   </option>
                 ))}
             </select>
@@ -497,10 +503,10 @@ export default function Grupos() {
       </Modal>
 
       <Modal
-        open={!!detail && !addEstudiantesOpen && !addDocentesOpen && !importOpen}
+        open={!!detail && !addEstudiantesOpen && !addInstructoresOpen && !importOpen}
         onClose={() => setDetail(null)}
         title={`Integrantes · ${detail?.nombre || ''}`}
-        description="Aprendices y docentes vinculados a esta ficha."
+        description="Aprendices e instructores vinculados a esta ficha."
         size="lg"
       >
         <div className="space-y-4">
@@ -526,9 +532,9 @@ export default function Grupos() {
             />
           )}
           <div className="flex items-center justify-between gap-2">
-            <h3 className="text-sm font-semibold text-sena-ink">Docentes</h3>
-            <Button size="sm" variant="outline" icon={UserPlus} onClick={() => { setPendingUserIds([]); setAddDocentesOpen(true); }}>
-              Añadir docentes
+            <h3 className="text-sm font-semibold text-sena-ink">Instructores</h3>
+            <Button size="sm" variant="outline" icon={UserPlus} onClick={() => { setPendingUserIds([]); setAddInstructoresOpen(true); }}>
+              Añadir instructores
             </Button>
           </div>
           {docentesQuery.isError ? (
@@ -538,8 +544,8 @@ export default function Grupos() {
               columns={docenteColumns}
               rows={docentesQuery.data || []}
               loading={docentesQuery.isPending}
-              emptyTitle="Sin docentes"
-              emptyMessage="Añade docentes a esta ficha."
+              emptyTitle="Sin instructores"
+              emptyMessage="Añade instructores a esta ficha."
               keyField="id"
             />
           )}
@@ -597,17 +603,17 @@ export default function Grupos() {
       </Modal>
 
       <Modal
-        open={addDocentesOpen}
-        onClose={() => { setAddDocentesOpen(false); setPendingUserIds([]); }}
-        title="Añadir docentes"
-        description="Selecciona los docentes que impartirán en este grupo."
+        open={addInstructoresOpen}
+        onClose={() => { setAddInstructoresOpen(false); setPendingUserIds([]); }}
+        title="Añadir instructores"
+        description="Selecciona los instructores que impartirán en este grupo."
         size="lg"
         footer={
           <>
-            <Button variant="secondary" onClick={() => { setAddDocentesOpen(false); setPendingUserIds([]); }}>
+            <Button variant="secondary" onClick={() => { setAddInstructoresOpen(false); setPendingUserIds([]); }}>
               Cancelar
             </Button>
-            <Button icon={UserPlus} onClick={onAsignarDocentes} loading={asignarDocentes.isPending} disabled={!pendingUserIds.length || docentesQuery.isPending || docentesQuery.isError || usersQuery.isPending || usersQuery.isError}>
+            <Button icon={UserPlus} onClick={onAsignarInstructores} loading={asignarInstructores.isPending} disabled={!pendingUserIds.length || docentesQuery.isPending || docentesQuery.isError || usersQuery.isPending || usersQuery.isError}>
               Asignar {pendingUserIds.length > 0 ? `(${pendingUserIds.length})` : ''}
             </Button>
           </>
@@ -616,17 +622,17 @@ export default function Grupos() {
         {docentesQuery.isError || usersQuery.isError ? (
           <ErrorState message={getErr(docentesQuery.error || usersQuery.error)} onRetry={() => { docentesQuery.refetch(); usersQuery.refetch(); }} />
         ) : docentesQuery.isPending || usersQuery.isPending ? (
-          <p role="status" className="text-sm text-slate-500">Cargando docentes y asignaciones…</p>
-        ) : availableDocentes.length === 0 ? (
+          <p role="status" className="text-sm text-slate-500">Cargando instructores y asignaciones…</p>
+        ) : availableInstructores.length === 0 ? (
           <EmptyState
             compact
             icon={Users}
-            title="No hay docentes disponibles"
-            message="Todos los docentes ya están en este grupo o no existen cuentas con rol Docente."
+            title="No hay instructores disponibles"
+            message="Todos los instructores ya están en este grupo o no existen cuentas con rol Instructor."
           />
         ) : (
           <div className="max-h-[50vh] space-y-2 overflow-y-auto scrollbar-thin">
-            {availableDocentes.map((u) => (
+            {availableInstructores.map((u) => (
               <label
                 key={u.id}
                 className="flex cursor-pointer items-center gap-3 rounded-xl border border-slate-200 bg-white px-3 py-2.5 transition hover:border-sena-green hover:bg-sena-tint-50"

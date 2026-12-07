@@ -364,7 +364,7 @@ function FiltroFicha({ esDocente, gruposQuery, fichaId, setFichaId }) {
         allowEmpty={false}
         hint={
           esDocente
-            ? 'Solo aparecen las fichas asignadas a ti.'
+            ? 'Solo aparecen las fichas asignadas a ti (instructor).'
             : 'Todas las fichas del sistema.'
         }
       />
