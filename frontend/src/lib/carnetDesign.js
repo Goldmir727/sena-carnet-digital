@@ -110,7 +110,8 @@ export function documentLine(data) {
 }
 
 export function roleLabel(data) {
-  return String(data?.rol_nombre || 'Usuario SENA').trim();
+  const r = String(data?.rol_nombre || 'Usuario SENA').trim();
+  return r === 'Docente' ? 'Instructor' : r;
 }
 
 export function regionalLabel(value) {

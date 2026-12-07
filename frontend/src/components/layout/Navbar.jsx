@@ -16,7 +16,6 @@ export default function Navbar() {
 
   return (
     <header className="sticky top-0 z-30 flex h-16 items-center gap-3 border-b border-slate-200/60 bg-canvas/80 px-4 backdrop-blur-md md:px-6 lg:px-10">
-      {/* Marca */}
       <div className="flex items-center gap-2.5">
         <Logo size="sm" />
         <div className="hidden md:block">
@@ -27,7 +26,6 @@ export default function Navbar() {
 
       <div className="flex-1" />
 
-      {/* Perfil y cierre de sesión */}
       <div className="flex items-center gap-2.5">
         <span
           className={cn(

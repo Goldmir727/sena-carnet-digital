@@ -14,11 +14,9 @@ export const ROLE_ID_NAME = {
   5: 'Validador',
 };
 
-// Presentación institucional (no cambia los valores internos ni IDs)
 export function displayRoleName(roleName) {
   if (!roleName) return roleName;
   if (roleName === 'Docente') return 'Instructor';
-  if (roleName === 'Coordinador') return 'Coordinador';
   return roleName;
 }
 

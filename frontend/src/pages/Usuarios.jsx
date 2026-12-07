@@ -19,7 +19,7 @@ import { useUsers, useUsersSearch, useCreateUser, useUpdateUser, useDeactivateUs
 import { useRoles } from '../api/roles';
 import { useAuth } from '../hooks/useAuth';
 import ExcelImportPreview from '../components/import/ExcelImportPreview';
-import { ROLE_ID_NAME, ROLE_BADGE_STYLES } from '../constants/roles';
+import { ROLE_ID_NAME, ROLE_BADGE_STYLES, displayRole } from '../constants/roles';
 import PageHeader from '../components/ui/PageHeader';
 import StatCard from '../components/ui/StatCard';
 import Button from '../components/ui/Button';
@@ -309,7 +309,7 @@ export default function Usuarios() {
     });
   };
 
-  const roleOptions = Array.isArray(rolesQuery.data) ? rolesQuery.data.map((r) => ({ value: r.id, label: r.name })) : [];
+  const roleOptions = Array.isArray(rolesQuery.data) ? rolesQuery.data.map((r) => ({ value: r.id, label: displayRole(r.name) })) : [];
 
   const columns = [
     {
@@ -395,7 +395,7 @@ export default function Usuarios() {
         const name = r.role || r.rol || ROLE_ID_NAME[r.role_id] || '—';
         return (
           <Badge className={ROLE_BADGE_STYLES[name]} variant="solid">
-            {name}
+            {displayRole(name)}
           </Badge>
         );
       },
