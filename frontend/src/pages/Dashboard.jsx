@@ -17,7 +17,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
 import { hasPermission } from '../constants/permissions';
-import { ROLE_BADGE_STYLES } from '../constants/roles';
+import { ROLE_BADGE_STYLES, displayRole } from '../constants/roles';
 import { useReporteEstadisticas } from '../api/reports';
 import { useMiCarnet } from '../api/carnets';
 import { useUser } from '../api/users';
@@ -118,7 +118,7 @@ export default function Dashboard() {
               )}
             >
               <LockKeyhole className="h-3.5 w-3.5" />
-              {role}
+              {displayRole(role)}
             </span>
             <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-3 py-1.5 text-xs font-semibold text-sena-tint-100">
               <Fingerprint className="h-3.5 w-3.5 text-sena-yellow" />

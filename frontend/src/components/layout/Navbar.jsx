@@ -1,7 +1,7 @@
 import { LogOut } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth';
-import { ROLE_BADGE_STYLES } from '../../constants/roles';
+import { ROLE_BADGE_STYLES, displayRole } from '../../constants/roles';
 import Logo from '../ui/Logo';
 import cn from '../../lib/cn';
 
@@ -35,7 +35,7 @@ export default function Navbar() {
             ROLE_BADGE_STYLES[user?.role_name] || 'bg-slate-100 text-slate-600'
           )}
         >
-          {user?.role_name}
+          {displayRole(user?.role_name)}
         </span>
         <button
           type="button"

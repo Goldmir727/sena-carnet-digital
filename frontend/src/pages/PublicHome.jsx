@@ -4,7 +4,7 @@ import ApkDownloadLink from '../components/ui/ApkDownloadLink';
 const FUNCTIONS = [
   ['Carnet digital', 'Consulta tu identificación, su estado y los códigos QR de acceso desde tu cuenta.'],
   ['Asistencia con QR', 'Registra la asistencia a clases y eventos con los códigos que comparte el responsable.'],
-  ['Gestión por roles', 'Coordinadores, docentes, aprendices, funcionarios y validadores acceden a las funciones de su rol.'],
+  ['Gestión por roles', 'Coordinadores, instructores, aprendices, funcionarios y validadores acceden a las funciones de su rol.'],
 ];
 
 export default function PublicHome() {

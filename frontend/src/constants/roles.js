@@ -14,6 +14,9 @@ export const ROLE_ID_NAME = {
   5: 'Validador',
 };
 
+// El rol interno sigue siendo 'Docente' (BD/permisos); solo cambia la etiqueta visible.
+export const displayRole = (r) => (r === 'Docente' ? 'Instructor' : r);
+
 export const ROLE_BADGE_STYLES = {
   Coordinador: 'bg-sena-green text-white',
   Docente: 'bg-blue-600 text-white',
