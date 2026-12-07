@@ -29,7 +29,7 @@ import { useAuth } from '../hooks/useAuth';
 import { hasPermission } from '../constants/permissions';
 import { useGenerarQrCarnet, fetchQrImageBlob } from '../api/qr';
 import { fetchCarnetQrUrl, downloadCarnetPdf } from '../lib/carnetMedia';
-import { buildCarnetData } from '../lib/carnetDesign';
+import { buildCarnetData, isCoordinator, isInstructor } from '../lib/carnetDesign';
 import CarnetPreview from '../components/carnet/CarnetPreview';
 import CompleteProfile from '../components/CompleteProfile';
 import PageHeader from '../components/ui/PageHeader';
@@ -85,12 +85,12 @@ export default function MiCarnet() {
   // la validación del servicio.
   const puedeGenerarQrAcceso = hasPermission(authUser?.role_name, 'qr.carnet');
 
-  // Onboarding: el Aprendiz con datos críticos faltantes completa
-  // su perfil antes de ver el carnet (tipo de sangre + foto).
+  // El tipo de sangre se completa por el propio usuario; la foto la gestiona
+  // exclusivamente un Coordinador.
   const perfilIncompleto =
     authUser?.role_name === 'Aprendiz' &&
     !!profile.data &&
-    (!profile.data.tipo_sangre || !profile.data.foto_perfil);
+    !profile.data.tipo_sangre;
 
   const [qrUrl, setQrUrl] = useState(null);
   const [qrError, setQrError] = useState(false);
@@ -267,6 +267,8 @@ export default function MiCarnet() {
     ...user,
     role_name: user?.role_name || authUser?.role_name,
   });
+  const esCoordinador = isCoordinator(carnetData);
+  const esInstructor = isInstructor(carnetData);
 
   const esValido =
     carnet.estado === 'Activo' &&
@@ -376,8 +378,16 @@ export default function MiCarnet() {
               <DetailRow icon={Building2} label="Centro de formación" value={carnetData.centro_nombre} />
               <DetailRow icon={MapPin} label="Regional" value={carnetData.regional} />
               <DetailRow icon={MapPin} label="Ciudad" value={carnetData.ciudad} />
-              <DetailRow icon={GraduationCap} label="Programa" value={carnetData.programa_nombre} />
-              <DetailRow icon={GraduationCap} label="Número de ficha" value={carnetData.ficha_numero} />
+              {!esCoordinador && !esInstructor && (
+                <DetailRow icon={GraduationCap} label="Programa" value={carnetData.programa_nombre} />
+              )}
+              {!esCoordinador && (
+                <DetailRow
+                  icon={GraduationCap}
+                  label={esInstructor ? 'Ficha que lidera' : 'Número de ficha'}
+                  value={carnetData.ficha_numero}
+                />
+              )}
               <DetailRow icon={ShieldCheck} label="Rol" value={displayRole(carnetData.rol_nombre || authUser?.role_name)} />
             </div>
           </Card>

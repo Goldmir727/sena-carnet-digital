@@ -52,6 +52,10 @@ def generar_carnet_pdf(user: dict, carnet: dict, qr_token: str) -> BytesIO:
     MUTED = HexColor("#8A99A6")
     BORDER = HexColor("#CDE8DA")
 
+    rol = str(carnet.get("rol_nombre") or "").strip()
+    coordinador = rol == "Coordinador"
+    instructor = rol in ("Docente", "Instructor")
+
     # Fondo blanco.
     c.setFillColor(HexColor("#FFFFFF"))
     c.rect(0, 0, PAGE_W, PAGE_H, fill=1, stroke=0)
@@ -73,7 +77,13 @@ def generar_carnet_pdf(user: dict, carnet: dict, qr_token: str) -> BytesIO:
     c.drawString(4 * mm, band_y + 1.9 * mm, "Servicio Nacional de Aprendizaje")
     estado = _txt(carnet.get("estado") or user.get("estado")).upper()
     c.setFont("Helvetica-Bold", 5.5)
-    c.drawRightString(PAGE_W - 4 * mm, band_y + 4.6 * mm, "CARNET INSTITUCIONAL")
+    if coordinador:
+        etiqueta_rol = "COORDINADOR"
+    elif instructor:
+        etiqueta_rol = "LÍDER DE FICHA"
+    else:
+        etiqueta_rol = "CARNET INSTITUCIONAL"
+    c.drawRightString(PAGE_W - 4 * mm, band_y + 4.6 * mm, etiqueta_rol)
     c.setFont("Helvetica-Bold", 5)
     c.drawRightString(PAGE_W - 4 * mm, band_y + 1.9 * mm, f"ESTADO: {estado}")
 
@@ -107,16 +117,20 @@ def generar_carnet_pdf(user: dict, carnet: dict, qr_token: str) -> BytesIO:
     c.setFillColor(YELLOW)
     c.rect(dx, 36 * mm, 12 * mm, 0.5 * mm, fill=1, stroke=0)
 
-    c.setFont("Helvetica", 5.5)
-    y = 32.5 * mm
     filas = [
         f"{_txt(user.get('tipo_documento'))} {_txt(user.get('numero_documento'))}",
         f"Sangre: {_txt(user.get('tipo_sangre'))}",
         f"Vigente hasta: {_fmt_fecha(carnet.get('fecha_vencimiento'))}",
         f"Regional: {_txt(carnet.get('regional'))}",
-        f"Programa: {_txt(carnet.get('programa_nombre'))}",
-        f"Ficha: {_txt(carnet.get('ficha_numero'))}",
     ]
+    if not coordinador and not instructor:
+        filas.append(f"Programa: {_txt(carnet.get('programa_nombre'))}")
+    if not coordinador:
+        etiqueta_ficha = "Líder de ficha" if instructor else "Ficha"
+        filas.append(f"{etiqueta_ficha}: {_txt(carnet.get('ficha_numero'))}")
+
+    c.setFont("Helvetica", 5.5)
+    y = 32.5 * mm
     for fila in filas:
         c.setFillColor(MUTED)
         c.setFont("Helvetica", 5.5)
@@ -125,6 +139,8 @@ def generar_carnet_pdf(user: dict, carnet: dict, qr_token: str) -> BytesIO:
     c.setFillColor(MUTED)
     c.setFont("Helvetica", 5)
     centro = _txt(user.get("centro_nombre"))
+    if coordinador:
+        centro = f"Centro: {centro}"
     c.drawString(dx, y + 0.4 * mm, _fit(c, centro, dw, "Helvetica", 5))
 
     # QR del sistema.

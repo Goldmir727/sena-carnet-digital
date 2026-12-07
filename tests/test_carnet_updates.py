@@ -168,6 +168,7 @@ def test_carnet_query_resolves_teacher_group_without_enrollment(monkeypatch):
     db = AsyncMock()
     db.execute.return_value = result({
         "regional": "Risaralda", "programa_nombre": "ADSO", "ficha_numero": "3171944",
+        "rol_nombre": "Docente",
     })
     monkeypatch.setattr(carnet_service, "cache_get", AsyncMock(return_value=None))
     monkeypatch.setattr(carnet_service, "cache_set", AsyncMock())
@@ -179,6 +180,8 @@ def test_carnet_query_resolves_teacher_group_without_enrollment(monkeypatch):
     assert "s.instructor_id = c.user_id" in query
     assert "f2.director_id = c.user_id" in query
     assert "m.status = 'activa'" in query
+    assert "r.name IN ('Coordinador', 'Docente') AND asignacion.origen = 'direccion'" in query
+    assert "r.name = 'Aprendiz' AND asignacion.origen = 'matricula'" in query
     assert "ORDER BY asignacion.prioridad" in query
 
 

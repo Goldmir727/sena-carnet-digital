@@ -4,16 +4,18 @@ import '../models/access_record.dart';
 import '../services/access_history_service.dart';
 
 class AccessHistoryScreen extends StatefulWidget {
-  const AccessHistoryScreen({super.key, this.embedded = false});
+  const AccessHistoryScreen({super.key, this.embedded = false, this.service});
 
   final bool embedded;
+  final AccessHistoryService? service;
 
   @override
   State<AccessHistoryScreen> createState() => _AccessHistoryScreenState();
 }
 
 class _AccessHistoryScreenState extends State<AccessHistoryScreen> {
-  final AccessHistoryService _service = AccessHistoryService();
+  late final AccessHistoryService _service =
+      widget.service ?? AccessHistoryService();
   List<AccessRecord> _records = const [];
   bool _loading = true;
   String? _error;
@@ -78,6 +80,15 @@ class _AccessHistoryScreenState extends State<AccessHistoryScreen> {
       '${date.year.toString().padLeft(4, '0')}-'
       '${date.month.toString().padLeft(2, '0')}-'
       '${date.day.toString().padLeft(2, '0')}';
+
+  void _showRecordDetails(AccessRecord record) {
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      builder: (_) => _AccessRecordDetails(record: record),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -200,17 +211,132 @@ class _AccessHistoryScreenState extends State<AccessHistoryScreen> {
         padding: const EdgeInsets.fromLTRB(18, 20, 18, 28),
         itemCount: _records.length,
         separatorBuilder: (_, _) => const SizedBox(height: 10),
-        itemBuilder: (context, index) =>
-            _AccessRecordTile(record: _records[index]),
+        itemBuilder: (context, index) {
+          final record = _records[index];
+          return _AccessRecordTile(
+            record: record,
+            onTap: () => _showRecordDetails(record),
+          );
+        },
       ),
     );
   }
 }
 
 class _AccessRecordTile extends StatelessWidget {
-  const _AccessRecordTile({required this.record});
+  const _AccessRecordTile({required this.record, required this.onTap});
 
   final AccessRecord record;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final isEntry = record.movement.toLowerCase() == 'entrada';
+    final isAttendance = record.movement.toLowerCase() == 'asistencia';
+    final accent = isEntry || isAttendance
+        ? const Color(0xFF0F7A4D)
+        : const Color(0xFF0A5A39);
+
+    return Material(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(14),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(14),
+        child: Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: Colors.grey.shade200),
+            boxShadow: [
+              BoxShadow(
+                color: const Color(0xFF17212B).withValues(alpha: 0.04),
+                blurRadius: 8,
+                offset: const Offset(0, 3),
+              ),
+            ],
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  color: accent.withValues(alpha: 0.1),
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(
+                  isEntry
+                      ? Icons.login_rounded
+                      : isAttendance
+                      ? Icons.fact_check_outlined
+                      : Icons.logout_rounded,
+                  color: accent,
+                ),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      record.movement,
+                      style: TextStyle(
+                        color: accent,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    const SizedBox(height: 5),
+                    Text(
+                      record.center,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Color(0xFF17212B),
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      '${record.day}  ·  ${record.time}',
+                      style: TextStyle(
+                        color: Colors.grey.shade600,
+                        fontSize: 13,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const Icon(Icons.chevron_right, color: Colors.grey),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _AccessRecordDetails extends StatelessWidget {
+  const _AccessRecordDetails({required this.record});
+
+  final AccessRecord record;
+
+  String _formatDate(String value) {
+    final date = DateTime.tryParse(value);
+    if (date == null) return value.isEmpty ? 'No disponible' : value;
+    return '${date.day.toString().padLeft(2, '0')}/'
+        '${date.month.toString().padLeft(2, '0')}/${date.year}';
+  }
+
+  String _formatTime() {
+    final timestamp = record.timestamp?.toLocal();
+    if (timestamp == null) {
+      return record.time.isEmpty ? 'No disponible' : record.time;
+    }
+    return '${timestamp.hour.toString().padLeft(2, '0')}:'
+        '${timestamp.minute.toString().padLeft(2, '0')}:'
+        '${timestamp.second.toString().padLeft(2, '0')}';
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -221,65 +347,147 @@ class _AccessRecordTile extends StatelessWidget {
         : const Color(0xFF0A5A39);
 
     return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
+      decoration: const BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: Colors.grey.shade200),
-        boxShadow: [
-          BoxShadow(
-            color: const Color(0xFF17212B).withValues(alpha: 0.04),
-            blurRadius: 8,
-            offset: const Offset(0, 3),
-          ),
-        ],
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      child: Row(
-        children: [
-          Container(
-            width: 44,
-            height: 44,
-            decoration: BoxDecoration(
-              color: accent.withValues(alpha: 0.1),
-              shape: BoxShape.circle,
-            ),
-            child: Icon(
-              isEntry
-                  ? Icons.login_rounded
-                  : isAttendance
-                  ? Icons.fact_check_outlined
-                  : Icons.logout_rounded,
-              color: accent,
+      child: SafeArea(
+        top: false,
+        child: SingleChildScrollView(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(24, 12, 24, 24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Center(
+                  child: Container(
+                    width: 38,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: Colors.grey.shade300,
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 20),
+                Row(
+                  children: [
+                    Container(
+                      width: 46,
+                      height: 46,
+                      decoration: BoxDecoration(
+                        color: accent.withValues(alpha: 0.1),
+                        shape: BoxShape.circle,
+                      ),
+                      child: Icon(
+                        isEntry
+                            ? Icons.login_rounded
+                            : isAttendance
+                            ? Icons.fact_check_outlined
+                            : Icons.logout_rounded,
+                        color: accent,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Detalle del acceso',
+                            style: TextStyle(
+                              color: Color(0xFF17212B),
+                              fontSize: 18,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                          Text(
+                            record.movement,
+                            style: TextStyle(
+                              color: accent,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Cerrar',
+                      onPressed: () => Navigator.pop(context),
+                      icon: const Icon(Icons.close),
+                    ),
+                  ],
+                ),
+                const Divider(height: 28),
+                _AccessDetailRow(
+                  icon: Icons.location_on_outlined,
+                  label: 'Centro o ubicación',
+                  value: record.center,
+                ),
+                _AccessDetailRow(
+                  icon: Icons.calendar_today_outlined,
+                  label: 'Fecha',
+                  value: _formatDate(record.day),
+                ),
+                _AccessDetailRow(
+                  icon: Icons.schedule_outlined,
+                  label: 'Hora',
+                  value: _formatTime(),
+                ),
+                _AccessDetailRow(
+                  icon: Icons.tag,
+                  label: 'Registro',
+                  value: '#${record.id}',
+                ),
+              ],
             ),
           ),
-          const SizedBox(width: 14),
+        ),
+      ),
+    );
+  }
+}
+
+class _AccessDetailRow extends StatelessWidget {
+  const _AccessDetailRow({
+    required this.icon,
+    required this.label,
+    required this.value,
+  });
+
+  final IconData icon;
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 16),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, size: 19, color: const Color(0xFF0F7A4D)),
+          const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  record.movement,
-                  style: TextStyle(color: accent, fontWeight: FontWeight.bold),
+                  label,
+                  style: TextStyle(color: Colors.grey.shade600, fontSize: 12),
                 ),
-                const SizedBox(height: 5),
+                const SizedBox(height: 3),
                 Text(
-                  record.center,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
+                  value,
                   style: const TextStyle(
                     color: Color(0xFF17212B),
                     fontWeight: FontWeight.w600,
                   ),
                 ),
-                const SizedBox(height: 4),
-                Text(
-                  '${record.day}  ·  ${record.time}',
-                  style: TextStyle(color: Colors.grey.shade600, fontSize: 13),
-                ),
               ],
             ),
           ),
-          const Icon(Icons.chevron_right, color: Colors.grey),
         ],
       ),
     );

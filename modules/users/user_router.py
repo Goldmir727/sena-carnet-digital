@@ -323,14 +323,11 @@ async def upload_foto(
     user_id: Annotated[int, Path(description="ID del usuario.")],
     file: UploadFile = File(..., description="Imagen de perfil del usuario."),
     db: AsyncSession = Depends(get_db),
-    current_user: dict = Depends(get_current_user),
+    _: dict = Depends(get_coordinador_user),
 ):
     """
-    Carga la fotografía de perfil de un usuario.
-
-    Permite que:
-    - El coordinador suba la foto de cualquier usuario.
-    - Un usuario suba únicamente su propia foto (auto-gestión del perfil).
+    Carga la fotografía de perfil de cualquier usuario.
+    Solo el Coordinador puede cambiar fotografías.
 
     Args:
         user_id (int): Identificador del usuario.
@@ -340,14 +337,8 @@ async def upload_foto(
         dict: Usuario con la nueva fotografía.
 
     Raises:
-        HTTPException: Si no tiene permiso o el formato no es válido.
+        HTTPException: Si el usuario no es Coordinador o el formato no es válido.
     """
-
-    if current_user["role_name"] != ADMIN_ROLE and current_user["id"] != user_id:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Solo puedes subir tu propia foto de perfil.",
-        )
 
     ext = os.path.splitext(file.filename)[1].lower() if file.filename else ""
 
@@ -421,19 +412,15 @@ async def get_foto(
 async def delete_foto(
     user_id: Annotated[int, Path(description="ID del usuario.")],
     db: AsyncSession = Depends(get_db),
-    current_user: dict = Depends(get_current_user),
+    _: dict = Depends(get_coordinador_user),
 ):
     """
     Elimina la fotografía de perfil de un usuario.
-    Solo el coordinador o el propio usuario pueden eliminar.
+    Solo el Coordinador puede eliminar fotografías.
     """
-    if current_user["role_name"] != ADMIN_ROLE and current_user["id"] != user_id:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="No tiene permiso para eliminar esta fotografía.",
-        )
     # Buscar y eliminar el archivo
-    upload_dir = Path(settings.UPLOAD_DIR)
+    from pathlib import Path as _Path
+    upload_dir = _Path(settings.UPLOAD_DIR)
     pattern = f"user_{user_id}.*"
     foto_files = list(upload_dir.glob(pattern))
     for f in foto_files:

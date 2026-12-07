@@ -161,6 +161,60 @@ def test_no_public_upload_mount(isolated):
     assert client.get("/uploads/fotos/user_101.jpg").status_code == 404
 
 
+@pytest.mark.parametrize("role", ["Aprendiz", "Docente", "Validador", "Funcionario"])
+@pytest.mark.parametrize("target", [101, 202])
+@pytest.mark.parametrize("method", ["POST", "DELETE"])
+def test_only_coordinator_can_change_user_photos(
+    isolated, monkeypatch, tmp_path, role, target, method
+):
+    client, db = isolated
+    db.user["role_name"] = role
+    monkeypatch.setattr(settings, "UPLOAD_DIR", str(tmp_path))
+    update_photo = AsyncMock(return_value={"ok": True})
+    monkeypatch.setattr(UserService, "update_foto", update_photo)
+    if method == "DELETE":
+        (tmp_path / f"user_{target}.jpg").write_bytes(b"existing-photo")
+
+    response = client.request(
+        method,
+        f"/users/{target}/foto",
+        headers=auth(),
+        files={"file": ("profile.jpg", b"new-photo", "image/jpeg")} if method == "POST" else None,
+    )
+
+    assert response.status_code == 403
+    assert update_photo.await_count == 0
+    assert list(tmp_path.iterdir()) == (
+        [tmp_path / f"user_{target}.jpg"] if method == "DELETE" else []
+    )
+
+
+def test_coordinator_can_upload_and_delete_other_user_photo(isolated, monkeypatch, tmp_path):
+    client, db = isolated
+    db.user["role_name"] = "Coordinador"
+    monkeypatch.setattr(settings, "UPLOAD_DIR", str(tmp_path))
+    update_photo = AsyncMock(return_value={"ok": True})
+    monkeypatch.setattr(UserService, "update_foto", update_photo)
+
+    uploaded = client.post(
+        "/users/202/foto",
+        headers=auth(),
+        files={"file": ("profile.jpg", b"new-photo", "image/jpeg")},
+    )
+    saved_photo = tmp_path / "user_202.jpg"
+    assert uploaded.status_code == 200
+    assert saved_photo.read_bytes() == b"new-photo"
+    assert update_photo.await_count == 1
+    assert update_photo.await_args.args[0] == 202
+    assert update_photo.await_args.args[1].endswith("/user_202.jpg")
+
+    deleted = client.delete("/users/202/foto", headers=auth())
+    assert deleted.status_code == 200
+    assert not saved_photo.exists()
+    assert update_photo.await_count == 2
+    assert update_photo.await_args.args == (202, None)
+
+
 @pytest.mark.parametrize("target,payload", [
     (101, {"role_id": 1}), (101, {"is_active": True}),
     (202, {"nombres": "Alterado"}),
@@ -184,6 +238,7 @@ def test_own_photo_access_positive_control(isolated, monkeypatch, tmp_path):
 
 def test_disallowed_upload_extension(isolated, monkeypatch, tmp_path):
     client, db = isolated
+    db.user["role_name"] = "Coordinador"
     monkeypatch.setattr(settings, "UPLOAD_DIR", str(tmp_path))
     response = client.post("/users/101/foto", headers=auth(), files={
         "file": ("file.html", b"test", "text/html"),

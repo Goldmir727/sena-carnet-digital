@@ -13,6 +13,8 @@ import {
   ptToMm,
   regionalLabel,
   roleLabel,
+  isCoordinator,
+  isInstructor,
 } from '../../lib/carnetDesign';
 
 const px = mmToPx;
@@ -173,6 +175,8 @@ function QrBox({ qrUrl }) {
 
 export default function CarnetPreview({ carnet, user, qrUrl }) {
   const data = buildCarnetData(carnet, user);
+  const coordinator = isCoordinator(data);
+  const instructor = isInstructor(data);
   const wrapRef = useRef(null);
   const [box, setBox] = useState({ scale: 1, left: 0 });
   const [logoFailed, setLogoFailed] = useState(false);
@@ -322,27 +326,34 @@ export default function CarnetPreview({ carnet, user, qrUrl }) {
           <QrBox qrUrl={qrUrl} />
 
           <ClampedText
-            top={CARNET_LAYOUT.centro.y}
+            top={coordinator ? CARNET_LAYOUT.programa.y : CARNET_LAYOUT.centro.y}
             size={CARNET_LAYOUT.centro.size}
             color={CARNET_COLORS.muted}
             lines={1}
             lineHeight={1.2}
           >
+            {coordinator && 'Centro: '}
             {data.centro_nombre || 'Centro de formación no disponible'}
           </ClampedText>
-          <ClampedText
-            top={CARNET_LAYOUT.programa.y}
-            size={CARNET_LAYOUT.programa.size}
-            color={CARNET_COLORS.ink}
-            weight={700}
-            lines={2}
-            lineHeight={CARNET_LAYOUT.programa.line / ptToMm(CARNET_LAYOUT.programa.size)}
-          >
-            {data.programa_nombre || 'Programa de formación no disponible'}
-          </ClampedText>
-          <OneLineText top={CARNET_LAYOUT.ficha.y} size={CARNET_LAYOUT.ficha.size} color={CARNET_COLORS.muted}>
-            {data.ficha_numero ? `Ficha: ${data.ficha_numero}` : 'Ficha no asignada'}
-          </OneLineText>
+          {!coordinator && !instructor && (
+            <ClampedText
+              top={CARNET_LAYOUT.programa.y}
+              size={CARNET_LAYOUT.programa.size}
+              color={CARNET_COLORS.ink}
+              weight={700}
+              lines={2}
+              lineHeight={CARNET_LAYOUT.programa.line / ptToMm(CARNET_LAYOUT.programa.size)}
+            >
+              {data.programa_nombre || 'Programa de formación no disponible'}
+            </ClampedText>
+          )}
+          {!coordinator && (
+            <OneLineText top={CARNET_LAYOUT.ficha.y} size={CARNET_LAYOUT.ficha.size} color={CARNET_COLORS.muted}>
+              {data.ficha_numero
+                ? `${instructor ? 'Líder de ficha' : 'Ficha'}: ${data.ficha_numero}`
+                : instructor ? 'Ficha liderada no asignada' : 'Ficha no asignada'}
+            </OneLineText>
+          )}
 
           <div
             style={{

@@ -550,9 +550,9 @@ Todas las rutas exigen `get_current_user` y verifican dentro del handler que el 
 | POST | `/users/` | Coordinador | Crea usuario |
 | PUT | `/users/{user_id}` | Autenticado (propio) / Coordinador | Actualiza usuario |
 | DELETE | `/users/{user_id}` | Coordinador | Baja lógica (`INACTIVE`) |
-| POST | `/users/{user_id}/foto` | Autenticado (propio) / Coordinador | Sube foto |
-| GET | `/users{user_id}/foto` | Autenticado (propio) / Coordinador | **Ruta malformada**; falta `/` antes de `{user_id}` |
-| DELETE | `/users{user_id}/foto` | Autenticado (propio) / Coordinador | **Ruta malformada**; falta `/` antes de `{user_id}` |
+| POST | `/users/{user_id}/foto` | Coordinador | Sube o reemplaza la foto |
+| GET | `/users/{user_id}/foto` | Autenticado (propio) / Coordinador | Consulta la foto |
+| DELETE | `/users/{user_id}/foto` | Coordinador | Elimina la foto |
 
 #### Carnets
 
@@ -566,6 +566,8 @@ Todas las rutas exigen `get_current_user` y verifican dentro del handler que el 
 | PATCH | `/carnets/{carnet_id}/estado` | Coordinador | Cambia estado |
 | GET | `/carnets/{carnet_id}/qr` | Autenticado | PNG del QR |
 | GET | `/carnets/{carnet_id}/pdf` | Autenticado | PDF del carnet |
+
+La vista y el PDF del carnet varían según el rol: el Aprendiz conserva centro, programa y ficha; el Coordinador muestra su centro, sin programa ni ficha; el Instructor muestra centro y la ficha que lidera, sin programa. El centro y la ficha del personal se resuelven desde `fichas.director_id`; para el Aprendiz se usa su matrícula activa.
 
 #### QR
 
