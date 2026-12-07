@@ -28,6 +28,9 @@ class User {
   // Getter para obtener el nombre completo
   String get fullName => '$firstName $lastName'.trim();
 
+  String get displayRole =>
+      role.toLowerCase() == 'docente' ? 'Instructor' : role;
+
   factory User.fromJson(Map<String, dynamic> json) {
     return User(
       id: json['id'] ?? 0,

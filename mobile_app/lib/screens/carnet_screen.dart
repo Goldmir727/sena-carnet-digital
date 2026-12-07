@@ -279,7 +279,7 @@ class _CarnetScreenState extends State<CarnetScreen>
                                         ),
                                         child: Text(
                                           (user?.role.isNotEmpty == true
-                                                  ? user!.role
+                                                  ? user!.displayRole
                                                   : 'Aprendiz')
                                               .toUpperCase(),
                                           style: const TextStyle(

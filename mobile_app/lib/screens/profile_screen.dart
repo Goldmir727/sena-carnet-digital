@@ -178,7 +178,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   ),
                   const SizedBox(height: 6),
                   Text(
-                    user.role,
+                    user.displayRole,
                     style: TextStyle(color: Colors.grey.shade700),
                   ),
                 ],
