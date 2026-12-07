@@ -12,8 +12,8 @@ from services.qr_service import generate_qr_token
 
 # Claves versionadas: los carnets cacheados con la estructura anterior no
 # contienen regional/programa/rol ni la ficha del docente y no deben servirse.
-CACHE_USER_KEY = "carnets:user:v3:{user_id}"
-CACHE_ALL_KEY = "carnets:all:v3:{estado}"
+CACHE_USER_KEY = "carnets:user:v4:{user_id}"
+CACHE_ALL_KEY = "carnets:all:v4:{estado}"
 
 
 async def invalidate_carnet_cache(user_id: int | None = None) -> None:
@@ -21,6 +21,7 @@ async def invalidate_carnet_cache(user_id: int | None = None) -> None:
         await cache_delete(
             f"carnets:user:{user_id}",
             f"carnets:user:v2:{user_id}",
+            f"carnets:user:v3:{user_id}",
             CACHE_USER_KEY.format(user_id=user_id),
         )
     else:
@@ -41,34 +42,35 @@ TRANSICIONES_PERMITIDAS = {
 # Sin columna status -> estado derivado: Vencido si expiration_date < hoy, else Activo.
 ESTADO_SQL = "CASE WHEN c.expiration_date < CURRENT_DATE THEN 'Vencido' ELSE 'Activo' END"
 
-# Centro/programa del titular. Un Aprendiz se vincula por su matrícula activa;
-# un Docente no tiene matrícula, se vincula por la sesión creada al asignarlo
-# o por la dirección de la ficha. Se prioriza la sesión más reciente, luego la
-# dirección y, por último, la matrícula. El LATERAL evita repetir la búsqueda
-# para cada columna derivada.
+# Aprendices se vinculan por matrícula activa; instructores y coordinadores,
+# por las fichas que lideran. Otros roles conservan la resolución anterior.
+# El LATERAL evita repetir la búsqueda para cada columna derivada.
 CENTRO_JOIN = """
+    LEFT JOIN roles r ON r.id = u.role_id
     LEFT JOIN LATERAL (
         SELECT asignacion.ficha_id
         FROM (
-            SELECT s.ficha_id, 0 AS prioridad, s.id AS referencia
+            SELECT s.ficha_id, 0 AS prioridad, s.id AS referencia, 'sesion' AS origen
             FROM sesiones s
             WHERE s.instructor_id = c.user_id
             UNION ALL
-            SELECT f2.id AS ficha_id, 1 AS prioridad, f2.id AS referencia
+            SELECT f2.id AS ficha_id, 1 AS prioridad, f2.id AS referencia, 'direccion' AS origen
             FROM fichas f2
             WHERE f2.director_id = c.user_id
             UNION ALL
-            SELECT m.ficha_id, 2 AS prioridad, m.id AS referencia
+            SELECT m.ficha_id, 2 AS prioridad, m.id AS referencia, 'matricula' AS origen
             FROM matriculas m
             WHERE m.user_id = c.user_id AND m.status = 'activa'
         ) asignacion
+        WHERE (r.name = 'Aprendiz' AND asignacion.origen = 'matricula')
+           OR (r.name IN ('Coordinador', 'Docente') AND asignacion.origen = 'direccion')
+           OR r.name NOT IN ('Aprendiz', 'Coordinador', 'Docente')
         ORDER BY asignacion.prioridad ASC, asignacion.referencia DESC
         LIMIT 1
     ) um ON TRUE
     LEFT JOIN fichas f ON f.id = um.ficha_id
     LEFT JOIN centros_formacion cf ON cf.id = f.centro_id
     LEFT JOIN programa_formacion pf ON pf.id = f.programa_id
-    LEFT JOIN roles r ON r.id = u.role_id
 """
 
 CENTRO_COLS = """cf.nombre AS centro_nombre,

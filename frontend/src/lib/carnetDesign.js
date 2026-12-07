@@ -85,6 +85,9 @@ export function hexToRgb(hex) {
 export function buildCarnetData(carnet = {}, user = {}) {
   const c = carnet || {};
   const u = user || {};
+  const rolNombre = c.rol_nombre || c.role_name || u.rol_nombre || u.role_name || '';
+  const esCoordinador = rolNombre === 'Coordinador';
+  const esInstructor = rolNombre === 'Docente' || rolNombre === 'Instructor';
   return {
     ...c,
     user_id: c.user_id || u.id || null, nombres: u.nombres || u.name || c.nombres || c.usuario_nombre || '',
@@ -94,12 +97,22 @@ export function buildCarnetData(carnet = {}, user = {}) {
       u.numero_documento || u.document || c.numero_documento || c.usuario_documento || '',
     tipo_sangre: u.tipo_sangre || u.blood_type || c.tipo_sangre || '',
     foto_perfil: u.foto_perfil || c.foto_perfil || null,
-    rol_nombre: c.rol_nombre || c.role_name || u.rol_nombre || u.role_name || '',
+    rol_nombre: rolNombre,
     centro_nombre: c.centro_nombre || u.centro_nombre || c.centro || '',
-    programa_nombre: c.programa_nombre || u.programa_nombre || c.programa || '',
+    programa_nombre: esCoordinador || esInstructor
+      ? ''
+      : c.programa_nombre || u.programa_nombre || c.programa || '',
     regional: c.regional || u.regional || '',
-    ficha_numero: c.ficha_numero ?? u.ficha_numero ?? '',
+    ficha_numero: esCoordinador ? '' : c.ficha_numero ?? u.ficha_numero ?? '',
   };
+}
+
+export function isCoordinator(data) {
+  return data?.rol_nombre === 'Coordinador';
+}
+
+export function isInstructor(data) {
+  return data?.rol_nombre === 'Docente' || data?.rol_nombre === 'Instructor';
 }
 
 export function documentLine(data) {
@@ -111,7 +124,7 @@ export function documentLine(data) {
 
 export function roleLabel(data) {
   const r = String(data?.rol_nombre || 'Usuario SENA').trim();
-  return r === 'Docente' ? 'Instructor' : r;
+  return r === 'Docente' || r === 'Instructor' ? 'Líder de ficha' : r;
 }
 
 export function regionalLabel(value) {

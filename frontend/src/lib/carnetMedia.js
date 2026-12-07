@@ -12,6 +12,8 @@ import {
   ptToMm,
   regionalLabel,
   roleLabel,
+  isCoordinator,
+  isInstructor,
 } from './carnetDesign';
 
 const BASE = API_BASE;
@@ -190,6 +192,8 @@ function drawPhotoPlaceholder(doc, photo) {
 
 export async function downloadCarnetPdf(carnet) {
   const data = buildCarnetData(carnet || {});
+  const coordinator = isCoordinator(data);
+  const instructor = isInstructor(data);
   if (!carnet?.id) {
     throw new Error('El carnet no tiene identificador para cargar el código QR.');
   }
@@ -344,46 +348,59 @@ export async function downloadCarnetPdf(carnet) {
   doc.text(
     fitOneLine(
       doc,
-      data.centro_nombre || 'Centro de formación no disponible',
+      `${coordinator ? 'Centro: ' : ''}${data.centro_nombre || 'Centro de formación no disponible'}`,
       L.contentW,
       'helvetica',
       'normal',
       L.centro.size,
     ),
     L.contentX,
-    baseline(L.centro.y, L.centro.size),
+    baseline(coordinator ? L.programa.y : L.centro.y, L.centro.size),
   );
 
-  // Programa de formación (máximo dos líneas).
-  const programa = wrapLines(
-    doc,
-    data.programa_nombre || 'Programa de formación no disponible',
-    L.contentW,
-    'helvetica',
-    'bold',
-    L.programa.size,
-    2,
-  );
-  doc.setTextColor(...hexToRgb(CARNET_COLORS.ink));
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(L.programa.size);
-  programa.forEach((line, index) => {
-    doc.text(
-      line,
-      L.contentX,
-      baseline(L.programa.y + index * L.programa.line, L.programa.size),
+  if (!coordinator && !instructor) {
+    // Programa de formación (máximo dos líneas).
+    const programa = wrapLines(
+      doc,
+      data.programa_nombre || 'Programa de formación no disponible',
+      L.contentW,
+      'helvetica',
+      'bold',
+      L.programa.size,
+      2,
     );
-  });
+    doc.setTextColor(...hexToRgb(CARNET_COLORS.ink));
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(L.programa.size);
+    programa.forEach((line, index) => {
+      doc.text(
+        line,
+        L.contentX,
+        baseline(L.programa.y + index * L.programa.line, L.programa.size),
+      );
+    });
+  }
 
-  // Ficha vigente, igual que en la vista previa.
-  doc.setTextColor(...hexToRgb(CARNET_COLORS.muted));
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(L.ficha.size);
-  doc.text(
-    fitOneLine(doc, data.ficha_numero ? `Ficha: ${data.ficha_numero}` : 'Ficha no asignada', L.contentW, 'helvetica', 'normal', L.ficha.size),
-    L.contentX,
-    baseline(L.ficha.y, L.ficha.size),
-  );
+  if (!coordinator) {
+    // La ficha del instructor es la que lidera, no una asignación de clase.
+    doc.setTextColor(...hexToRgb(CARNET_COLORS.muted));
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(L.ficha.size);
+    doc.text(
+      fitOneLine(
+        doc,
+        data.ficha_numero
+          ? `${instructor ? 'Líder de ficha' : 'Ficha'}: ${data.ficha_numero}`
+          : instructor ? 'Ficha liderada no asignada' : 'Ficha no asignada',
+        L.contentW,
+        'helvetica',
+        'normal',
+        L.ficha.size,
+      ),
+      L.contentX,
+      baseline(L.ficha.y, L.ficha.size),
+    );
+  }
 
   // Franja inferior gris con la regional del centro de formación.
   doc.setFillColor(...hexToRgb(CARNET_COLORS.bottomBand));

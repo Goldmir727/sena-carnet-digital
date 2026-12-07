@@ -54,18 +54,34 @@ with sync_playwright() as p:
     errors = []
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.goto(base + "/mi-carnet")
-    expect(page.get_by_text("Ficha: 3171944", exact=True)).to_be_visible()
+    expect(page.get_by_text("Líder de ficha: 3171944", exact=True)).to_be_visible()
+    expect(page.get_by_text("Líder de ficha", exact=True)).to_be_visible()
     expect(page.get_by_text("REGIONAL RISARALDA", exact=True)).to_be_visible()
-    expect(page.get_by_text("ADSO", exact=True).first).to_be_visible()
+    expect(page.get_by_text("ADSO", exact=True)).to_have_count(0)
     page.screenshot(path=str(artifacts / "carnet-web-datos.png"), full_page=True)
 
     # Al recuperar otra respuesta no se conserva el dato académico anterior.
     data.update(regional="Caldas", programa_nombre="Programa actualizado", ficha_numero="9990001")
     page.reload()
-    expect(page.get_by_text("Ficha: 9990001", exact=True)).to_be_visible()
+    expect(page.get_by_text("Líder de ficha: 9990001", exact=True)).to_be_visible()
     expect(page.get_by_text("REGIONAL CALDAS", exact=True)).to_be_visible()
-    expect(page.get_by_text("Programa actualizado", exact=True).first).to_be_visible()
-    expect(page.get_by_text("Ficha: 3171944", exact=True)).to_have_count(0)
+    expect(page.get_by_text("Programa actualizado", exact=True)).to_have_count(0)
+    expect(page.get_by_text("Líder de ficha: 3171944", exact=True)).to_have_count(0)
+
+    data.update(
+        rol_nombre="Coordinador",
+        programa_nombre="Programa no visible",
+        ficha_numero="Ficha no visible",
+    )
+    page.reload()
+    expect(page.get_by_text("Centro: Centro de formación", exact=True)).to_be_visible()
+    expect(page.get_by_text("Programa no visible", exact=True)).to_have_count(0)
+    expect(page.get_by_text("Ficha no visible", exact=True)).to_have_count(0)
+
+    data.update(rol_nombre="Aprendiz", programa_nombre="ADSO", ficha_numero="3171944")
+    page.reload()
+    expect(page.get_by_text("Ficha: 3171944", exact=True)).to_be_visible()
+    expect(page.get_by_text("ADSO", exact=True).first).to_be_visible()
     assert not errors, errors
     browser.close()
-    print("OK: regional, programa y ficha visibles y actualizables (API simulada).")
+    print("OK: carnet de instructor, coordinador y aprendiz (API simulada).")
