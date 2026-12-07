@@ -7,13 +7,12 @@ import { fetchUserPhotoBlobUrl } from '../lib/carnetMedia';
  */
 export function useUserPhoto(userId, foto) {
   const isDirect = Boolean(foto && /^(data:|blob:)/i.test(foto));
-  const [blobUrl, setBlobUrl] = useState(null);
+  const shouldFetch = Boolean(foto && !isDirect && userId);
+  const key = shouldFetch ? `${userId}|${foto}` : null;
+  const [loaded, setLoaded] = useState({ key: null, url: null });
 
   useEffect(() => {
-    if (!foto || isDirect || !userId) {
-      setBlobUrl(null);
-      return undefined;
-    }
+    if (!shouldFetch) return undefined;
 
     let active = true;
     let createdUrl = null;
@@ -25,10 +24,10 @@ export function useUserPhoto(userId, foto) {
           return;
         }
         createdUrl = url;
-        setBlobUrl(url);
+        setLoaded({ key, url });
       })
       .catch(() => {
-        if (active) setBlobUrl(null);
+        if (active) setLoaded({ key, url: null });
       });
 
     return () => {
@@ -37,8 +36,9 @@ export function useUserPhoto(userId, foto) {
         URL.revokeObjectURL(createdUrl);
       }
     };
-  }, [userId, foto, isDirect]);
+  }, [userId, foto, isDirect, shouldFetch, key]);
 
   if (!foto) return null;
-  return isDirect ? foto : blobUrl;
+  if (isDirect) return foto;
+  return loaded.key === key ? loaded.url : null;
 }

@@ -20,13 +20,6 @@ function initials(nombres, apellidos, email) {
   return `${a}${b}`.toUpperCase();
 }
 
-function photoUrl(foto) {
-  if (!foto) return null;
-  if (/^https?:\/\//i.test(foto)) return foto;
-  const clean = String(foto).replace(/\\/g, '/').replace(/^\/+/, '');
-  return `${API_BASE}/${clean}`;
-}
-
 /**
  * Onboarding obligatorio del Aprendiz: completa los datos críticos
  * del carnet (tipo de sangre + foto). El centro es derivado del

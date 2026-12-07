@@ -20,6 +20,9 @@ export function displayRoleName(roleName) {
   return roleName;
 }
 
+// Alias para compatibilidad con código existente
+export const displayRole = displayRoleName;
+
 export const ROLE_BADGE_STYLES = {
   Coordinador: 'bg-sena-green text-white',
   Docente: 'bg-blue-600 text-white',

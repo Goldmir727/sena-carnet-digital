@@ -9,7 +9,6 @@ import {
   buildCarnetData,
   documentLine,
   mmToPx,
-  photoUrl,
   ptToPx,
   ptToMm,
   regionalLabel,

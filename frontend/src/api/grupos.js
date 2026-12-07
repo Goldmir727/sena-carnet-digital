@@ -110,3 +110,5 @@ export function useQuitarDocente() {
     ]),
   });
 }
+
+export const useQuitarInstructor = useQuitarDocente;

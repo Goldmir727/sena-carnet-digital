@@ -14,7 +14,6 @@ import {
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { getErr } from '../lib/errors';
-import API_BASE from '../api/base';
 import { useUsers, useUsersSearch, useCreateUser, useUpdateUser, useDeactivateUser, useUploadPhoto, useImportUsersExcel, downloadImportTemplate, useBulkUserStatus } from '../api/users';
 import { useRoles } from '../api/roles';
 import { useAuth } from '../hooks/useAuth';
@@ -34,15 +33,6 @@ import Dropdown from '../components/ui/Dropdown';
 import Badge from '../components/ui/Badge';
 import { useUserPhoto } from '../hooks/useUserPhoto';
 import ErrorState from '../components/ui/ErrorState';
-
-const MEDIA_BASE = API_BASE;
-
-function photoUrl(foto) {
-  if (!foto) return null;
-  if (/^https?:\/\//i.test(foto)) return foto;
-  const clean = foto.replace(/\\/g, '/').replace(/^\/+/, '');
-  return `${MEDIA_BASE}/${clean}`;
-}
 
 function Avatar({ initials, size = 'md', src, userId, foto }) {
   const authSrc = useUserPhoto(userId, src ? null : foto);
